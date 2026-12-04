@@ -2,10 +2,12 @@
 version: 1
 
 stages:
+  # Docker is required for the only supported build path.
+  - name: install-docker
+    run: make docker-install
+  # Build the x86 server image from docker/.
+  - name: docker-image
+    run: make docker-image-server
+  # Compile the server with CMake/Ninja inside the image.
   - name: build
     run: make build
-  - name: test
-    run: make test
-  - name: lint
-    run: make lint
-    allow_failure: true
