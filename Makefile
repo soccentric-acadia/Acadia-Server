@@ -116,23 +116,39 @@ list: ## List available test applications
 # ACADIA_ROOT is mounted so ../Acadia-HAL/protos and ../Acadia-HAL/src resolve inside the container.
 # Image is the unified Dockerfile built for linux/arm64 (works natively on a Pi
 # or via QEMU on x86_64); ccache path matches the image's 'builder' user.
-DOCKER_RUN := docker run --rm -t --init --platform linux/arm64 -v $(ACADIA_ROOT):/workspace -v ccache-acadia-server:/home/builder/.ccache $(DOCKER_IMAGE):arm64 bash -c
+# Only ask for a TTY when there is one, so CI/basecamp runs work unattended.
+DOCKER_TTY := $(shell [ -t 0 ] && echo -t)
+DOCKER_RUN := docker run --rm $(DOCKER_TTY) --init --platform linux/arm64 -v $(ACADIA_ROOT):/workspace -v ccache-acadia-server:/home/builder/.ccache $(DOCKER_IMAGE):arm64 bash -c
 
 # Run command for the server x86 container
-DOCKER_SERVER_RUN := docker run --rm -t --init --platform linux/amd64 -v $(ACADIA_ROOT):/workspace -v ccache-acadia-server:/home/acadia/.ccache $(DOCKER_SERVER_IMAGE) bash -c
+DOCKER_SERVER_RUN := docker run --rm $(DOCKER_TTY) --init --platform linux/amd64 -v $(ACADIA_ROOT):/workspace -v ccache-acadia-server:/home/acadia/.ccache $(DOCKER_SERVER_IMAGE) bash -c
 
-docker-install: ## Install Docker if not present
-	@if ! command -v docker > /dev/null 2>&1; then \
-		echo "Docker not found. Installing Docker..."; \
-		sudo apt update && sudo apt install -y docker.io; \
-	else \
-		echo "Docker is already installed."; \
-	fi
+# Host prerequisites. Never uses sudo: Docker must already be installed and
+# the current user must be in the docker group. Everything else (buildx,
+# emulation, toolchains) is fetched through Docker into $$HOME.
+.PHONY: setup docker-install
+setup: docker-install ## Prepare host: Docker access, buildx, emulation (no sudo)
+	@docker buildx version >/dev/null 2>&1 || { \
+		echo "Installing docker buildx plugin into $$HOME/.docker/cli-plugins..."; \
+		mkdir -p "$$HOME/.docker/cli-plugins" && \
+		c=$$(docker create docker/buildx-bin /buildx) && \
+		docker cp "$$c:/buildx" "$$HOME/.docker/cli-plugins/docker-buildx" && \
+		docker rm "$$c" >/dev/null; }
+	@[ -e /proc/sys/fs/binfmt_misc/qemu-aarch64 ] || docker run --privileged --rm tonistiigi/binfmt --install arm64
+	@[ -d ../Acadia-HAL ] || { echo "Fetching soccentric-acadia/Acadia-HAL into ../Acadia-HAL..."; \
+		if command -v git >/dev/null 2>&1; then git clone --depth 1 https://github.com/soccentric-acadia/Acadia-HAL.git ../Acadia-HAL; \
+		else mkdir -p ../Acadia-HAL && { curl -fsSL https://github.com/soccentric-acadia/Acadia-HAL/archive/HEAD.tar.gz 2>/dev/null || \
+		     wget -qO- https://github.com/soccentric-acadia/Acadia-HAL/archive/HEAD.tar.gz; } | tar xz --strip-components=1 -C ../Acadia-HAL; fi; }
+	@echo "Host is ready."
+
+docker-install: ## Verify Docker is installed and usable without sudo
+	@command -v docker >/dev/null 2>&1 || { echo "ERROR: Docker is not installed. Ask an admin to install it and add $$(id -un) to the docker group."; exit 1; }
+	@docker info >/dev/null 2>&1 || { echo "ERROR: cannot reach the Docker daemon as $$(id -un). Add this user to the docker group."; exit 1; }
 
 docker-image: docker-install ## Build Docker image (ARM64) if not exists
 	@if ! docker image inspect $(DOCKER_IMAGE):arm64 >/dev/null 2>&1; then \
 		echo "Building Docker image $(DOCKER_IMAGE):arm64 (ARM64)..."; \
-		make -C docker build-arm64; \
+		$(MAKE) -C docker build-arm64; \
 	else \
 		echo "Docker image $(DOCKER_IMAGE):arm64 already exists."; \
 	fi
@@ -164,7 +180,7 @@ docker-shell: docker-image ## Start Docker shell for development
 docker-image-server: ## Build server Docker image (x86) if not exists
 	@if ! docker image inspect $(DOCKER_SERVER_IMAGE) >/dev/null 2>&1; then \
 		echo "Building Docker image $(DOCKER_SERVER_IMAGE) for x86 Ubuntu..."; \
-		make -C docker build-server; \
+		$(MAKE) -C docker build-server; \
 	else \
 		echo "Docker image $(DOCKER_SERVER_IMAGE) already exists."; \
 	fi
@@ -229,8 +245,8 @@ doc: docker-build-server ## Generate Doxygen documentation (in Docker)
 
 setup-completion:
 	@echo "Setting up bash completion for make..."
-	@if ! grep -q "source $(PWD)/make_completion.bash" ~/.bashrc; then \
-		echo "source $(PWD)/make_completion.bash" >> ~/.bashrc; \
+	@if ! grep -q "source $(CURDIR)/make_completion.bash" ~/.bashrc; then \
+		echo "source $(CURDIR)/make_completion.bash" >> ~/.bashrc; \
 		echo "Added completion to ~/.bashrc. Restart your shell or run 'source ~/.bashrc' to activate."; \
 	else \
 		echo "Completion already set up in ~/.bashrc."; \
