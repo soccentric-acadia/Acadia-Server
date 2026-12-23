@@ -36,3 +36,11 @@ once the user reads and give a go instruction a task.md file shall be created in
 
 finaly when chages are made a through chagelog has to be genrated file name : chages data and time and summary 
 
+## License
+
+Dual licensed.
+
+- **AGPL-3.0-only:** free for personal use, education, research and prototyping. You can also ship it if you publish your source as the [AGPL](LICENSE) requires.
+- **Production license:** for products that keep their source closed, contact info@soccentric.com.
+
+Third-party code in this repository keeps its own license.
