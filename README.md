@@ -1,46 +1,21 @@
-This projct manages 10 projects 
+# Acadia-Server
 
-Acadia-Client
-Acadia-Dashboard  
-Acadia-Hardware  
-Acadia-Instrumentation  
-Acadia-PySDK
-Acadia-Configuration  
-Acadia-HAL        
-Acadia-HQ        
-Acadia-OS               
-Acadia-Server
+## Overview
 
+Acadia-Server is the C++ backend of the Acadia test platform. It takes device streams over gRPC (port 50051), offers a REST API (port 8080) built on Drogon, and stores data in PostgreSQL.
 
-one each proejct htere shall be 
+## How it fits
 
-Agent.md and Claude.md both should point to .claude/Claude.md file 
+![How Acadia-Server fits in](docs/diagrams/system.drawio.svg)
 
-the claude.md file in calude folder shall have threr thigns 
+Acadia-Client connects to it over gRPC and Acadia-Dashboard calls its REST API. It generates gRPC code from the protos in Acadia-HAL, and the Acadia repository's Compose file builds it.
 
+## Getting started
 
-project title 
-summary 
+See [Getting started](docs/getting-started.md).
 
-build instructon 
-
-no need to go in detail about the project 
-
-what is very important is both the top lvel and 10 repo must follow this 
-
-when working on this repo, this is a production ready repo therefor any task given has to be taken seriously 
-
-when a task is give, a Plan.md file has tobe created and that Plan.md shall exeplctly state what the chages it is purposing 
-
-once the user reads and give a go instruction a task.md file shall be created in that file you are to list what you are plaing to chage which file 
-
-finaly when chages are made a through chagelog has to be genrated file name : chages data and time and summary 
+More detail: [overview](docs/overview.md).
 
 ## License
 
-Dual licensed.
-
-- **AGPL-3.0-only:** free for personal use, education, research and prototyping. You can also ship it if you publish your source as the [AGPL](LICENSE) requires.
-- **Production license:** for products that keep their source closed, contact info@soccentric.com.
-
-Third-party code in this repository keeps its own license.
+Dual licensed: AGPL-3.0-only (see [LICENSE](LICENSE)), or a production license for closed-source products (contact info@soccentric.com). Third-party code keeps its own license.
