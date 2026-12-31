@@ -23,7 +23,10 @@
 #include "util/Errors.h"
 
 #include <cstdlib>
+#include <chrono>
 #include <filesystem>
+#include <mutex>
+#include <unordered_map>
 #include <spdlog/spdlog.h>
 
 namespace acadia::rest
@@ -169,6 +172,38 @@ void configure_drogon_app(const Settings& settings, AuthService& auth_svc, RunSe
             resp->addHeader("Vary", "Origin");
         }
     };
+
+    // BUG-118: simple per-IP request rate limit for non-login API calls
+    // (login has its own stricter throttle in AuthService).
+    {
+        struct Window { std::chrono::steady_clock::time_point start; int count = 0; };
+        auto windows = std::make_shared<std::unordered_map<std::string, Window>>();
+        auto mu = std::make_shared<std::mutex>();
+        const int limit_per_min = 600;
+        app.registerPreRoutingAdvice(
+            [windows, mu, limit_per_min](const drogon::HttpRequestPtr& req, drogon::AdviceCallback&& ackCb,
+                                         drogon::AdviceChainCallback&& nextCb) {
+                if (req->path() == "/api/v1/auth/login") { nextCb(); return; }
+                const std::string ip = req->getPeerAddr().toIp();
+                auto now = std::chrono::steady_clock::now();
+                bool over = false;
+                {
+                    std::lock_guard<std::mutex> lk(*mu);
+                    if (windows->size() > 50000) windows->clear();
+                    auto& w = (*windows)[ip];
+                    if (now - w.start > std::chrono::seconds(60)) { w.start = now; w.count = 0; }
+                    over = (++w.count > limit_per_min);
+                }
+                if (over) {
+                    Json::Value err; err["error"] = "rate limit exceeded";
+                    auto r = drogon::HttpResponse::newHttpJsonResponse(err);
+                    r->setStatusCode(drogon::k429TooManyRequests);
+                    ackCb(r);
+                    return;
+                }
+                nextCb();
+            });
+    }
 
     app.registerPreRoutingAdvice(
         [&allowed, add_cors](const drogon::HttpRequestPtr& req,

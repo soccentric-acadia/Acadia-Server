@@ -268,7 +268,7 @@ std::vector<TrendPoint> ResultRepository::find_module_trend(const std::string& m
                                 "   AND timestamp <= $5::TIMESTAMPTZ"
                                 "   AND metrics ? $3"
                                 "   AND metrics -> $3 ->> 'type' IN ('double','int')"
-                                " ORDER BY timestamp ASC",
+                                " ORDER BY timestamp ASC LIMIT 10000",
                                 module_id.c_str(), test_id.c_str(), field.c_str(), from_ts.c_str(), to_ts.c_str());
 
     std::vector<TrendPoint> out;
@@ -321,7 +321,7 @@ std::vector<double> ResultRepository::find_distribution(const std::string& modul
                       "   AND run_id::text = ANY($4::TEXT[])"
                       "   AND metrics ? $3"
                       "   AND metrics -> $3 ->> 'type' IN ('double','int')"
-                      " ORDER BY timestamp ASC";
+                      " ORDER BY timestamp ASC LIMIT 10000";
 
     auto rows = db->execSqlSync(sql, module_id.c_str(), test_id.c_str(), field.c_str(), arr.str().c_str());
 

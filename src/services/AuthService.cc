@@ -289,6 +289,14 @@ void AuthService::change_password(const std::string& user_id, const std::string&
     audit_repo_.log(user_id, "auth.password_changed", "user", user_id, json_audit("tokens_revoked", ""));
 }
 
+std::string AuthService::issue_session(const std::string& user_id)
+{
+    std::string token = util::random_hex(32);
+    session_repo_.create(token, user_id, std::chrono::system_clock::now() +
+                                              std::chrono::milliseconds{static_cast<int64_t>(kSessionLifetimeSec) * 1000});
+    return token;
+}
+
 User AuthService::ensure_admin(const std::string& username, const std::string& password)
 {
     auto existing = user_repo_.find_by_username(username);

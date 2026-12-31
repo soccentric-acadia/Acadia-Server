@@ -239,9 +239,20 @@ void AuthController::change_password(const drogon::HttpRequestPtr& req, std::fun
     std::string new_password = (*body)["new_password"].asString();
     try {
         svc_.change_password(user_id, old_password, new_password);
+        // BUG-096: all sessions were invalidated; issue a fresh one for the caller
+        // so they are not logged out by their own password change.
+        std::string new_token = svc_.issue_session(user_id);
         Json::Value resp;
         resp["ok"] = true;
-        cb(drogon::HttpResponse::newHttpJsonResponse(resp));
+        auto json_resp = drogon::HttpResponse::newHttpJsonResponse(resp);
+        drogon::Cookie cookie{AuthService::kSessionCookie, new_token};
+        cookie.setPath("/");
+        cookie.setMaxAge(AuthService::kSessionLifetimeSec);
+        cookie.setSameSite(drogon::Cookie::SameSite::kStrict);
+        cookie.setHttpOnly(true);
+        cookie.setSecure(cookie_secure_);
+        json_resp->addCookie(std::move(cookie));
+        cb(json_resp);
     }
     catch (const AuthError& e) {
         // BUG-012: distinguish policy/validation errors (400) from wrong

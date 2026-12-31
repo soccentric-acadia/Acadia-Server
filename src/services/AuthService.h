@@ -69,6 +69,9 @@ class AuthService
     // Change password.  Throws AuthError if old_password is wrong.
     void change_password(const std::string& user_id, const std::string& old_password, const std::string& new_password);
 
+    // BUG-096: mint a fresh session for the user (used after password change).
+    std::string issue_session(const std::string& user_id);
+
     // Create the initial admin user (only if no users exist yet).
     User ensure_admin(const std::string& username, const std::string& password);
 
