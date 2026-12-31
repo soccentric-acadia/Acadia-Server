@@ -68,6 +68,34 @@ void ClientServiceImpl::handle_result_batch(const acadia::stream::TestResultBatc
 
     const std::string mode = std::to_string(static_cast<int>(batch.mode()));
 
+    // BUG-006: reject batches for an unknown run_id up front (instead of
+    // failing the FK insert and silently dropping while still acking).  We
+    // enqueue a single rejected marker so the client gets an ack and does not
+    // stall, but no sample is persisted.
+    bool run_exists = false;
+    try {
+        (void)run_svc_.get_run(batch.run_id());
+        run_exists = true;
+    }
+    catch (const std::exception&) {
+        run_exists = false;
+    }
+    if (!run_exists) {
+        spdlog::warn("client_svc: batch for unknown run_id='{}' seq={} — rejecting", batch.run_id(), batch.batch_seq());
+        const std::string rkey = batch.run_id() + ":" + std::to_string(batch.batch_seq());
+        IngestWork work;
+        work.run_id = batch.run_id();
+        work.module_id = batch.module_id();
+        work.mode = mode;
+        work.batch_seq = batch.batch_seq();
+        work.terminal = batch.terminal();
+        work.rejected = true;
+        if (queue.enqueue(std::move(work))) {
+            batch_pending[rkey] = 1;
+        }
+        return;
+    }
+
     // Task 87: validate module identity at ingestion.
     if (batch.module_id().empty()) {
         spdlog::warn("client_svc: batch run_id={} has empty module_id; rejecting", batch.run_id());
@@ -190,6 +218,27 @@ void ClientServiceImpl::handle_log_batch(const acadia::stream::LogBatch& batch)
                 break; // Queue closed.
 
             const std::string key = work->run_id + ":" + std::to_string(work->batch_seq);
+
+            // BUG-006: rejected (unknown run) marker — ack without persisting.
+            if (work->rejected) {
+                bool ack_rej = false;
+                {
+                    std::lock_guard<std::mutex> lk(ack_mu);
+                    auto it = batch_pending.find(key);
+                    if (it != batch_pending.end() && --it->second <= 0) {
+                        batch_pending.erase(it);
+                        ack_rej = true;
+                    }
+                }
+                if (ack_rej) {
+                    acadia::stream::ServerMessage ack_msg;
+                    auto* ack = ack_msg.mutable_batch_ack();
+                    ack->set_run_id(work->run_id);
+                    ack->set_batch_seq(work->batch_seq);
+                    stream->Write(ack_msg);
+                }
+                continue;
+            }
 
             // X2-005 + SRV-044: idempotent ingestion is per BATCH, not per
             // sample. The first sample of batch N establishes the batch key;

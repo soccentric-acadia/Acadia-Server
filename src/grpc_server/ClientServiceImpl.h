@@ -50,6 +50,7 @@ class ClientServiceImpl final : public acadia::stream::ClientService::Service
         std::string mode;
         int64_t batch_seq = 0; // Task 88: ack after this batch's samples persist
         bool terminal = false; // BUG-004: complete run only after this batch persists
+        bool rejected = false; // BUG-006: unknown run — ack without persisting
         hal::common::TestResult tr;
     };
 
