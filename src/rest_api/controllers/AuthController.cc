@@ -145,6 +145,30 @@ void AuthController::create_token(const drogon::HttpRequestPtr& req, std::functi
         }
         scopes = (*body)["scopes"].asString();
     }
+    // SEC-026: validate scopes and never allow a caller to request a scope
+    // beyond their own role (prevents self-escalation once scopes are enforced).
+    const std::string caller_role = req->getAttributes()->get<std::string>("role");
+    {
+        std::string cleaned;
+        size_t start = 0;
+        while (start <= scopes.size()) {
+            size_t comma = scopes.find(',', start);
+            std::string s = scopes.substr(start, comma == std::string::npos ? std::string::npos : comma - start);
+            s.erase(0, s.find_first_not_of(" \t"));
+            s.erase(s.find_last_not_of(" \t") + 1);
+            if (s == "admin" && caller_role != "admin") {
+                // ignore — cannot grant admin scope
+            } else if (s == "write" && caller_role == "viewer") {
+                // ignore — viewer cannot grant write scope
+            } else if (s == "read" || s == "write" || s == "admin") {
+                if (!cleaned.empty()) cleaned += ",";
+                cleaned += s;
+            }
+            if (comma == std::string::npos) break;
+            start = comma + 1;
+        }
+        scopes = cleaned;
+    }
     auto [token_rec, token_str] = svc_.create_api_token(user_id, label, exp, scopes);
     Json::Value resp;
     resp["token"] = token_str; // only shown once
