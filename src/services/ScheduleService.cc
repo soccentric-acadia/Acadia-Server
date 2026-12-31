@@ -16,6 +16,11 @@ Schedule ScheduleService::create(const Schedule& s, const std::string& actor_use
     if (!copy.cron_expression.empty() && copy.next_run_at.empty()) {
         copy.next_run_at = compute_next_run(copy.cron_expression);
     }
+    // BUG-009: a one-time schedule uses run_at as its next_run_at so list_due
+    // (which filters next_run_at <= now) can ever fire it.
+    if (copy.cron_expression.empty() && !copy.run_at.empty() && copy.next_run_at.empty()) {
+        copy.next_run_at = copy.run_at;
+    }
     auto created = repo_.create(copy);
     audit_repo_.log(actor_user_id, "schedule.created", "schedule", created.id, "{}");
     return created;
