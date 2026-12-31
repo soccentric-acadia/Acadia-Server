@@ -1,5 +1,7 @@
 #include "services/TemplateService.h"
 #include "util/Errors.h"
+#include <json/json.h>
+#include <sstream>
 
 namespace acadia
 {
@@ -48,9 +50,25 @@ void TemplateService::remove(const std::string& id, const std::string& actor_use
 std::string TemplateService::instantiate_to_json(const std::string& template_id)
 {
     auto tpl = get(template_id);
-    // Build a JSON object that looks like a TestConfig draft from the template.
-    return std::string("{\"name\":\"") + tpl.name + " (copy)\",\"description\":\"" + tpl.description + "\",\"mode\":\"" + tpl.mode +
-           "\",\"common_config\":" + tpl.common_config_json + ",\"modules\":" + tpl.modules_json + "}";
+    // BUG-040: build the draft with jsoncpp so quotes/special chars in the
+    // template name/description cannot break the JSON.
+    Json::Value root(Json::objectValue);
+    root["name"] = tpl.name + " (copy)";
+    root["description"] = tpl.description;
+    root["mode"] = tpl.mode;
+    auto parse = [](const std::string& j, Json::Value& out) {
+        if (j.empty()) return;
+        Json::CharReaderBuilder rb; std::string errs; std::istringstream ss(j);
+        Json::parseFromStream(rb, ss, &out, &errs);
+    };
+    Json::Value cc(Json::objectValue), mods(Json::arrayValue);
+    parse(tpl.common_config_json, cc);
+    parse(tpl.modules_json, mods);
+    root["common_config"] = cc;
+    root["modules"] = mods;
+    Json::StreamWriterBuilder w;
+    w["indentation"] = "";
+    return Json::writeString(w, root);
 }
 
 } // namespace acadia
