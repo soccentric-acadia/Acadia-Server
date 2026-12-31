@@ -1,5 +1,6 @@
 #include "rest_api/controllers/LogsController.h"
 #include "rest_api/HttpErrors.h"
+#include "util/Uuid.h"
 #include <condition_variable>
 #include <cstring>
 #include <drogon/HttpResponse.h>
@@ -219,7 +220,18 @@ void LogsController::create_bookmark(const drogon::HttpRequestPtr& req, std::fun
     auto body = req->getJsonObject();
     std::string log_id = body ? (*body)["log_id"].asString() : "";
     std::string note = body ? (*body)["note"].asString() : "";
-    auto b = svc_.create_bookmark(user_id, log_id, note);
+    if (!util::is_valid_uuid(log_id)) {
+        Json::Value err; err["error"] = "valid log_id (UUID) required";
+        auto r = drogon::HttpResponse::newHttpJsonResponse(err); r->setStatusCode(drogon::k400BadRequest); cb(r); return;
+    }
+    LogBookmark b;
+    try {
+        b = svc_.create_bookmark(user_id, log_id, note);
+    }
+    catch (const std::exception& e) {
+        Json::Value err; err["error"] = "could not create bookmark (may already exist)";
+        auto r = drogon::HttpResponse::newHttpJsonResponse(err); r->setStatusCode(drogon::k409Conflict); cb(r); return;
+    }
     Json::Value v;
     v["id"] = b.id;
     v["log_id"] = b.log_id;

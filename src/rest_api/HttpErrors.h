@@ -42,6 +42,12 @@ inline double parse_double_param(const std::string& raw, double def)
     }
 }
 
+// BUG-062: valid config/template mode values (matches DB CHECK enum).
+inline bool is_valid_mode(const std::string& m)
+{
+    return m == "single_shot" || m == "long_term" || m == "monitoring" || m == "event_based";
+}
+
 // If `id` is not a well-formed UUID, answer 400 and return true.
 inline bool invalid_uuid(const std::string& id, std::function<void(const drogon::HttpResponsePtr&)>&& cb)
 {

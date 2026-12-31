@@ -67,8 +67,20 @@ void TargetsController::register_board(const drogon::HttpRequestPtr& req, std::f
         b.client_version = (*body)["client_version"].asString();
     }
     std::string user_id = req->getAttributes()->get<std::string>("user_id");
-    auto created = svc_.register_board(b, user_id);
-    cb(drogon::HttpResponse::newHttpJsonResponse(board_to_json(created)));
+    if (b.name.empty()) {
+        Json::Value err; err["error"] = "name is required";
+        auto r = drogon::HttpResponse::newHttpJsonResponse(err); r->setStatusCode(drogon::k422UnprocessableEntity); cb(r); return;
+    }
+    try {
+        auto created = svc_.register_board(b, user_id);
+        auto resp = drogon::HttpResponse::newHttpJsonResponse(board_to_json(created));
+        resp->setStatusCode(drogon::k201Created);
+        cb(resp);
+    }
+    catch (const ConflictError& e) {
+        Json::Value err; err["error"] = e.what();
+        auto r = drogon::HttpResponse::newHttpJsonResponse(err); r->setStatusCode(drogon::k409Conflict); cb(r);
+    }
 }
 
 void TargetsController::update_board(const drogon::HttpRequestPtr& req, std::function<void(const drogon::HttpResponsePtr&)>&& cb)

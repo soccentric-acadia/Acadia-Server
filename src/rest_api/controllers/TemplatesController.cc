@@ -62,12 +62,25 @@ void TemplatesController::create(const drogon::HttpRequestPtr& req, std::functio
         return;
 
     auto body = req->getJsonObject();
+    if (!body) {
+        Json::Value err; err["error"] = "invalid json";
+        auto r = drogon::HttpResponse::newHttpJsonResponse(err); r->setStatusCode(drogon::k400BadRequest); cb(r); return;
+    }
     std::string user_id = req->getAttributes()->get<std::string>("user_id");
     Template t;
-    if (body) {
+    {
         t.name = (*body)["name"].asString();
         t.description = (*body)["description"].asString();
         t.mode = (*body)["mode"].asString();
+        if (t.mode.empty()) t.mode = "single_shot";
+        if (t.name.empty()) {
+            Json::Value err; err["error"] = "name is required";
+            auto r = drogon::HttpResponse::newHttpJsonResponse(err); r->setStatusCode(drogon::k422UnprocessableEntity); cb(r); return;
+        }
+        if (!is_valid_mode(t.mode)) {
+            Json::Value err; err["error"] = "invalid mode";
+            auto r = drogon::HttpResponse::newHttpJsonResponse(err); r->setStatusCode(drogon::k422UnprocessableEntity); cb(r); return;
+        }
         // Re-serialize sub-objects as JSON strings for storage.
         Json::FastWriter fw;
         if ((*body).isMember("common_config"))
@@ -109,6 +122,10 @@ void TemplatesController::update(const drogon::HttpRequestPtr& req, std::functio
     Template t = svc_.get(id);
     if (body) {
         Json::FastWriter fw;
+        if ((*body).isMember("mode") && !is_valid_mode((*body)["mode"].asString())) {
+            Json::Value err; err["error"] = "invalid mode";
+            auto r = drogon::HttpResponse::newHttpJsonResponse(err); r->setStatusCode(drogon::k422UnprocessableEntity); cb(r); return;
+        }
         if ((*body).isMember("name"))
             t.name = (*body)["name"].asString();
         if ((*body).isMember("description"))

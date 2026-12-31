@@ -19,8 +19,15 @@ static Json::Value cfg_to_json(const TestConfig& c)
     v["name"] = c.name;
     v["description"] = c.description;
     v["mode"] = c.mode;
-    v["common_config"] = c.common_config_json.empty() ? "{}" : c.common_config_json;
-    v["modules"] = c.modules_json.empty() ? "[]" : c.modules_json;
+    // BUG-063: return parsed JSON objects (consistent with TemplatesController).
+    auto parse = [](const std::string& s, const Json::Value& def) {
+        if (s.empty()) return def;
+        Json::CharReaderBuilder rb; Json::Value out; std::string errs; std::istringstream ss(s);
+        if (!Json::parseFromStream(rb, ss, &out, &errs)) return def;
+        return out;
+    };
+    v["common_config"] = parse(c.common_config_json, Json::Value(Json::objectValue));
+    v["modules"] = parse(c.modules_json, Json::Value(Json::arrayValue));
     v["archived"] = c.is_archived;
     v["created_at"] = c.created_at;
     return v;
@@ -44,14 +51,25 @@ void ConfigsController::create(const drogon::HttpRequestPtr& req, std::function<
         return;
 
     auto body = req->getJsonObject();
-    TestConfig c;
-    if (body) {
-        c.name = (*body)["name"].asString();
-        c.description = (*body)["description"].asString();
-        c.mode = (*body)["mode"].asString();
-        c.common_config_json = (*body).isMember("common_config") ? (*body)["common_config"].toStyledString() : "{}";
-        c.modules_json = (*body).isMember("modules") ? (*body)["modules"].toStyledString() : "[]";
+    if (!body) {
+        Json::Value err; err["error"] = "invalid json";
+        auto r = drogon::HttpResponse::newHttpJsonResponse(err); r->setStatusCode(drogon::k400BadRequest); cb(r); return;
     }
+    TestConfig c;
+    c.name = (*body)["name"].asString();
+    c.description = (*body)["description"].asString();
+    c.mode = (*body)["mode"].asString();
+    if (c.mode.empty()) c.mode = "single_shot";
+    if (c.name.empty()) {
+        Json::Value err; err["error"] = "name is required";
+        auto r = drogon::HttpResponse::newHttpJsonResponse(err); r->setStatusCode(drogon::k422UnprocessableEntity); cb(r); return;
+    }
+    if (!is_valid_mode(c.mode)) {
+        Json::Value err; err["error"] = "invalid mode";
+        auto r = drogon::HttpResponse::newHttpJsonResponse(err); r->setStatusCode(drogon::k422UnprocessableEntity); cb(r); return;
+    }
+    c.common_config_json = (*body).isMember("common_config") ? (*body)["common_config"].toStyledString() : "{}";
+    c.modules_json = (*body).isMember("modules") ? (*body)["modules"].toStyledString() : "[]";
     std::string user_id = req->getAttributes()->get<std::string>("user_id");
     auto created = svc_.create(c, user_id);
     cb(drogon::HttpResponse::newHttpJsonResponse(cfg_to_json(created)));
@@ -81,15 +99,22 @@ void ConfigsController::update(const drogon::HttpRequestPtr& req, std::function<
         return;
 
     auto body = req->getJsonObject();
-    TestConfig c;
-    c.id = id;
-    if (body) {
-        c.name = (*body)["name"].asString();
-        c.description = (*body)["description"].asString();
-        c.mode = (*body)["mode"].asString();
-        c.common_config_json = (*body).isMember("common_config") ? (*body)["common_config"].toStyledString() : "{}";
-        c.modules_json = (*body).isMember("modules") ? (*body)["modules"].toStyledString() : "[]";
+    if (!body) {
+        Json::Value err; err["error"] = "invalid json";
+        auto r = drogon::HttpResponse::newHttpJsonResponse(err); r->setStatusCode(drogon::k400BadRequest); cb(r); return;
     }
+    // BUG-062: merge with existing row so omitted fields are not wiped.
+    TestConfig c = svc_.get(id);
+    c.id = id;
+    if ((*body).isMember("name")) c.name = (*body)["name"].asString();
+    if ((*body).isMember("description")) c.description = (*body)["description"].asString();
+    if ((*body).isMember("mode")) c.mode = (*body)["mode"].asString();
+    if (!is_valid_mode(c.mode)) {
+        Json::Value err; err["error"] = "invalid mode";
+        auto r = drogon::HttpResponse::newHttpJsonResponse(err); r->setStatusCode(drogon::k422UnprocessableEntity); cb(r); return;
+    }
+    if ((*body).isMember("common_config")) c.common_config_json = (*body)["common_config"].toStyledString();
+    if ((*body).isMember("modules")) c.modules_json = (*body)["modules"].toStyledString();
     std::string user_id = req->getAttributes()->get<std::string>("user_id");
     auto updated = svc_.update(c, user_id);
     cb(drogon::HttpResponse::newHttpJsonResponse(cfg_to_json(updated)));
