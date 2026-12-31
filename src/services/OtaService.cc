@@ -76,7 +76,8 @@ OtaUpgrade OtaService::accept_artifact(const std::string& filename, const std::s
     return saved;
 }
 
-OtaUpgrade OtaService::trigger_upgrade(const std::string& artifact_id, const std::string& actor_user_id)
+OtaUpgrade OtaService::trigger_upgrade(const std::string& artifact_id, const std::string& actor_user_id,
+                                       const std::string& board_id)
 {
     auto opt = repo_.find_by_id(artifact_id);
     if (!opt)
@@ -85,6 +86,10 @@ OtaUpgrade OtaService::trigger_upgrade(const std::string& artifact_id, const std
         throw ValidationError("artifact is not in 'uploaded' state");
     }
 
+    // BUG-002: record the target board so the orchestrator can dispatch to it.
+    if (!board_id.empty()) {
+        repo_.set_board(artifact_id, board_id);
+    }
     repo_.update_status(artifact_id, "pending", 0);
     audit_repo_.log(actor_user_id, "ota.upgrade.triggered", "ota_upgrade", artifact_id, "{}");
     spdlog::info("ota: upgrade triggered artifact_id={}", artifact_id);

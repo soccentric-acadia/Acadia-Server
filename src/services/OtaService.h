@@ -21,7 +21,8 @@ class OtaService
                                const std::string& signature_path = "");
 
     // Trigger an upgrade to the board.
-    OtaUpgrade trigger_upgrade(const std::string& artifact_id, const std::string& actor_user_id);
+    OtaUpgrade trigger_upgrade(const std::string& artifact_id, const std::string& actor_user_id,
+                               const std::string& board_id = "");
 
     OtaUpgrade get(const std::string& id);
     std::vector<OtaUpgrade> list();

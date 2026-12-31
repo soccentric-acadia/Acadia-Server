@@ -34,6 +34,7 @@ class OtaRepository
     std::vector<OtaUpgrade> list();
     void update_status(const std::string& id, const std::string& status, int progress = -1, const std::string& error = "");
     void set_ended(const std::string& id, const std::string& status, const std::string& error = "");
+    void set_board(const std::string& id, const std::string& board_id);
 };
 
 } // namespace acadia

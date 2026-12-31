@@ -96,4 +96,10 @@ void OtaRepository::set_ended(const std::string& id, const std::string& status, 
                     status.c_str(), error.c_str(), id.c_str());
 }
 
+void OtaRepository::set_board(const std::string& id, const std::string& board_id)
+{
+    auto db = db::get_db_client();
+    db->execSqlSync("UPDATE ota_upgrades SET board_id=$1 WHERE id=$2::UUID", board_id.c_str(), id.c_str());
+}
+
 } // namespace acadia

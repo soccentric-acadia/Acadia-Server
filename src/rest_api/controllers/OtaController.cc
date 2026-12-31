@@ -195,8 +195,12 @@ void OtaController::trigger(const drogon::HttpRequestPtr& req, std::function<voi
         return;
 
     std::string user_id = req->getAttributes()->get<std::string>("user_id");
+    // BUG-002: target board may be supplied in the JSON body or ?board_id=.
+    std::string board_id = req->getParameter("board_id");
+    if (auto body = req->getJsonObject(); body && (*body).isMember("board_id"))
+        board_id = (*body)["board_id"].asString();
     try {
-        auto upgrade = svc_.trigger_upgrade(id, user_id);
+        auto upgrade = svc_.trigger_upgrade(id, user_id, board_id);
         cb(drogon::HttpResponse::newHttpJsonResponse(ota_to_json(upgrade)));
     }
     catch (const std::exception& e) {
