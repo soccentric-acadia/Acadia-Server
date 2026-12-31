@@ -58,7 +58,7 @@ void HealthController::openapi(const drogon::HttpRequestPtr& /*req*/, std::funct
   "openapi": "3.1.0",
   "info": {
     "title": "Acadia IV&V Server API",
-    "version": "{}",
+    "version": "__ACADIA_VERSION__",
     "description": "REST API for the Acadia Independent Validation & Verification server."
   },
   "servers": [{ "url": "/api/v1" }],
@@ -67,7 +67,6 @@ void HealthController::openapi(const drogon::HttpRequestPtr& /*req*/, std::funct
     "/openapi.json":     { "get": { "summary": "OpenAPI spec", "operationId": "getOpenApi", "responses": { "200": { "description": "This document" } } } },
     "/auth/login":       { "post": { "summary": "Login", "operationId": "login", "responses": { "200": { "description": "Session cookie set" } } } },
     "/auth/logout":      { "post": { "summary": "Logout", "operationId": "logout", "responses": { "204": { "description": "Logged out" } } } },
-    "/auth/me":          { "get":  { "summary": "Current user", "operationId": "me", "responses": { "200": { "description": "User object" } } } },
     "/auth/password":    { "patch": { "summary": "Change password", "operationId": "changePassword", "responses": { "204": { "description": "Password updated" } } } },
     "/auth/tokens":      { "get":  { "summary": "List API tokens", "operationId": "listTokens", "responses": { "200": { "description": "Token list" } } },
                            "post": { "summary": "Create API token", "operationId": "createToken", "responses": { "201": { "description": "Token created" } } } },
@@ -78,9 +77,7 @@ void HealthController::openapi(const drogon::HttpRequestPtr& /*req*/, std::funct
     "/runs":             { "get":  { "summary": "List runs", "operationId": "listRuns", "responses": { "200": { "description": "Run list" } } },
                            "post": { "summary": "Create run", "operationId": "createRun", "responses": { "201": { "description": "Run created" } } } },
     "/runs/{id}":        { "get":    { "summary": "Get run", "operationId": "getRun", "responses": { "200": { "description": "Run object" } } },
-                           "patch":  { "summary": "Update run", "operationId": "updateRun", "responses": { "200": { "description": "Updated" } } },
                            "delete": { "summary": "Delete run", "operationId": "deleteRun", "responses": { "204": { "description": "Deleted" } } } },
-    "/runs/{id}/start":    { "post": { "summary": "Start run", "operationId": "startRun", "responses": { "200": { "description": "Started" } } } },
     "/runs/{id}/cancel":   { "post": { "summary": "Cancel run", "operationId": "cancelRun", "responses": { "200": { "description": "Cancelled" } } } },
     "/runs/{id}/pause":    { "post": { "summary": "Pause run", "operationId": "pauseRun", "responses": { "200": { "description": "Paused" } } } },
     "/runs/{id}/resume":   { "post": { "summary": "Resume run", "operationId": "resumeRun", "responses": { "200": { "description": "Resumed" } } } },
@@ -126,16 +123,41 @@ void HealthController::openapi(const drogon::HttpRequestPtr& /*req*/, std::funct
                              "delete": { "summary": "Delete alert rule", "operationId": "deleteAlert", "responses": { "204": { "description": "Deleted" } } } },
     "/notifications":      { "get": { "summary": "List notifications", "operationId": "listNotifications", "responses": { "200": { "description": "Notifications" } } } },
     "/notifications/{id}/read": { "post": { "summary": "Mark read", "operationId": "markRead", "responses": { "200": { "description": "Marked" } } } },
-    "/ota/status":         { "get": { "summary": "OTA status", "operationId": "otaStatus", "responses": { "200": { "description": "OTA state" } } } },
-    "/ota/upload":         { "post": { "summary": "Upload OTA image", "operationId": "otaUpload", "responses": { "200": { "description": "Upload initiated" } } } },
-    "/ota/apply":          { "post": { "summary": "Apply OTA update", "operationId": "otaApply", "responses": { "200": { "description": "Applied" } } } },
-    "/backup":             { "post": { "summary": "Database backup (admin)", "operationId": "backup", "responses": { "200": { "description": "pg_dump stream" } } } }
+    "/ota":                { "get": { "summary": "List OTA upgrades", "operationId": "listOta", "responses": { "200": { "description": "OTA list" } } } },
+    "/ota/{id}":           { "get": { "summary": "Get OTA upgrade", "operationId": "getOta", "responses": { "200": { "description": "OTA upgrade" } } } },
+    "/ota/upload":         { "post": { "summary": "Upload OTA image", "operationId": "otaUpload", "responses": { "200": { "description": "Upload accepted" } } } },
+    "/ota/{id}/trigger":   { "post": { "summary": "Trigger OTA upgrade", "operationId": "otaTrigger", "responses": { "200": { "description": "Triggered" } } } },
+    "/ota/{id}/rollback":  { "post": { "summary": "Rollback OTA upgrade", "operationId": "otaRollback", "responses": { "200": { "description": "Rolled back" } } } },
+    "/users":              { "get": { "summary": "List users (admin)", "operationId": "listUsers", "responses": { "200": { "description": "Users" } } },
+                             "post": { "summary": "Create user (admin)", "operationId": "createUser", "responses": { "201": { "description": "Created" } } } },
+    "/users/{id}/role":    { "put": { "summary": "Set user role (admin)", "operationId": "setUserRole", "responses": { "200": { "description": "Updated" } } } },
+    "/users/{id}":         { "delete": { "summary": "Delete user (admin)", "operationId": "deleteUser", "responses": { "204": { "description": "Deleted" } } } },
+    "/boards":             { "get": { "summary": "List durable boards", "operationId": "listBoards", "responses": { "200": { "description": "Boards" } } } },
+    "/boards/{id}":        { "get": { "summary": "Get board", "operationId": "getBoardById", "responses": { "200": { "description": "Board" } } } },
+    "/modules/{id}/trend":      { "get": { "summary": "Module metric trend", "operationId": "moduleTrend", "responses": { "200": { "description": "Trend" } } } },
+    "/modules/{id}/distribution": { "get": { "summary": "Module metric distribution", "operationId": "moduleDistribution", "responses": { "200": { "description": "Distribution" } } } },
+    "/runs/{a}/compare/{b}":    { "get": { "summary": "Compare two runs", "operationId": "compareRuns", "responses": { "200": { "description": "Comparison" } } } },
+    "/settings/retention": { "get": { "summary": "Get retention settings", "operationId": "getRetention", "responses": { "200": { "description": "Settings" } } },
+                             "put": { "summary": "Set retention settings (admin)", "operationId": "putRetention", "responses": { "200": { "description": "Updated" } } } },
+    "/notifications/count": { "get": { "summary": "Unread notification count", "operationId": "unreadCount", "responses": { "200": { "description": "Count" } } } },
+    "/notifications/read-all": { "post": { "summary": "Mark all read", "operationId": "markAllRead", "responses": { "200": { "description": "Marked" } } } },
+    "/auth/logout-all":    { "post": { "summary": "Logout all sessions", "operationId": "logoutAll", "responses": { "200": { "description": "Logged out" } } } },
+    "/health":             { "get": { "summary": "Health check (alt)", "operationId": "healthAlt", "responses": { "200": { "description": "OK" } } } },
+    "/backup":             { "post": { "summary": "Database backup (admin)", "operationId": "backup", "responses": { "200": { "description": "Backup metadata" } } } }
   }
 })openapi";
 
     auto resp = drogon::HttpResponse::newHttpResponse();
     resp->setContentTypeString("application/json");
-    resp->setBody(fmt::format(fmt::runtime(kSpecTpl), ACADIA_SERVER_VERSION));
+    // BUG-045: do NOT use fmt::format on the raw JSON template (its many
+    // braces are parsed as format placeholders and throw).  Substitute the
+    // version token directly instead.
+    std::string body = kSpecTpl;
+    const std::string token = "__ACADIA_VERSION__";
+    const std::string ver = ACADIA_SERVER_VERSION;
+    for (auto pos = body.find(token); pos != std::string::npos; pos = body.find(token, pos + ver.size()))
+        body.replace(pos, token.size(), ver);
+    resp->setBody(std::move(body));
     cb(resp);
 }
 
