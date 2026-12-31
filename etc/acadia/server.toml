@@ -1,3 +1,5 @@
+# DEPRECATED (BUG-092): runtime configuration is env-only — see .env.example.
+# This file is kept for reference and is not loaded by the server.
 [server]
 grpc_listen = "0.0.0.0:50051"
 http_listen = "127.0.0.1:8080"

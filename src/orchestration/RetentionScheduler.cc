@@ -125,6 +125,18 @@ void RetentionScheduler::sweep()
         }
     }
 
+    // BUG-110: also prune old logs/notifications/audit rows and expired sessions.
+    try {
+        auto db = db::get_db_client();
+        db->execSqlSync("DELETE FROM log_entries WHERE timestamp < NOW() - ($1 || ' days')::interval", std::to_string(days).c_str());
+        db->execSqlSync("DELETE FROM notifications WHERE created_at < NOW() - ($1 || ' days')::interval", std::to_string(days).c_str());
+        db->execSqlSync("DELETE FROM audit_log WHERE created_at < NOW() - ($1 || ' days')::interval", std::to_string(days).c_str());
+        db->execSqlSync("DELETE FROM sessions WHERE expires_at < NOW()");
+        db->execSqlSync("DELETE FROM api_tokens WHERE expires_at IS NOT NULL AND expires_at < NOW()");
+    } catch (const std::exception& e) {
+        spdlog::warn("RetentionScheduler: cleanup of time-series tables failed: {}", e.what());
+    }
+
     if (deleted > 0) {
         spdlog::info("RetentionScheduler: deleted {} run(s) older than {} days", deleted, days);
     }

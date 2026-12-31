@@ -1,6 +1,8 @@
 #include "rest_api/DrogonAppFactory.h"
 #include "rest_api/controllers/AlertsController.h"
 #include "rest_api/controllers/BoardsController.h"
+#include "rest_api/controllers/AuditController.h"
+#include "rest_api/controllers/ThresholdsController.h"
 #include "rest_api/controllers/AuthController.h"
 #include "rest_api/controllers/BackupController.h"
 #include "rest_api/controllers/ConfigsController.h"
@@ -134,6 +136,8 @@ void configure_drogon_app(const Settings& settings, AuthService& auth_svc, RunSe
     app.registerController(std::make_shared<SettingsController>());
     app.registerController(std::make_shared<UsersController>(auth_svc));
     app.registerController(std::make_shared<BoardsController>());
+    app.registerController(std::make_shared<AuditController>());
+    app.registerController(std::make_shared<ThresholdsController>());
 
     if (!settings.cors_origins.empty()) {
         spdlog::info("CORS configured for: {}", settings.cors_origins);
@@ -185,6 +189,14 @@ void configure_drogon_app(const Settings& settings, AuthService& auth_svc, RunSe
     app.registerPostHandlingAdvice(
         [add_cors](const drogon::HttpRequestPtr& req,
                    const drogon::HttpResponsePtr& resp) {
+            // BUG-109: structured access log (method, path, status, request id).
+            if (req && resp) {
+                const std::string rid = req->getHeader("X-Request-Id");
+                spdlog::info("http {} {} -> {} req_id={}", req->methodString(), req->path(),
+                             static_cast<int>(resp->statusCode()), rid);
+                if (!rid.empty())
+                    resp->addHeader("X-Request-Id", rid);
+            }
             add_cors(req, resp);
             // SEC-019: baseline security response headers.
             resp->addHeader("X-Content-Type-Options", "nosniff");

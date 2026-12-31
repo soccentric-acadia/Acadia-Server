@@ -138,7 +138,6 @@ int main()
     // dispatch) and OTA orchestration (real board dispatch), so create it here
     // and pass the same instance to both.
     auto client_registry = std::make_shared<acadia::grpc::ClientRegistry>();
-    acadia::orchestration::RunManager run_mgr{run_svc, log_svc, notif_svc};
     acadia::orchestration::Scheduler scheduler{schedule_svc, run_svc, &template_svc};
     acadia::orchestration::TargetHeartbeat heartbeat{target_svc};
     acadia::orchestration::OtaOrchestrator ota_orch{ota_svc, client_registry};

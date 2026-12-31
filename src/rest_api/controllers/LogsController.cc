@@ -1,5 +1,6 @@
 #include "rest_api/controllers/LogsController.h"
 #include "rest_api/HttpErrors.h"
+#include "rest_api/AccessControl.h"
 #include "util/Uuid.h"
 #include <condition_variable>
 #include <cstring>
@@ -73,6 +74,15 @@ struct LogSseCtx
 
 void LogsController::tail(const drogon::HttpRequestPtr& req, std::function<void(const drogon::HttpResponsePtr&)>&& cb, std::string run_id)
 {
+    // BUG-104: require a run_id filter unless the caller is admin/operator.
+    if (run_id.empty() && !has_role(req, {"admin", "operator"})) {
+        Json::Value err;
+        err["error"] = "run_id filter required for log tail";
+        auto r = drogon::HttpResponse::newHttpJsonResponse(err);
+        r->setStatusCode(drogon::k400BadRequest);
+        cb(r);
+        return;
+    }
     // BUG-060: cap concurrent log-tail streams.
     static constexpr std::size_t kMaxSubscribers = 100;
     if (svc_.subscriber_count() >= kMaxSubscribers) {
