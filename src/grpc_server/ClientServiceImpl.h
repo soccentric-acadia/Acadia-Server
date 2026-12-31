@@ -70,8 +70,11 @@ class ClientServiceImpl final : public acadia::stream::ClientService::Service
                              std::unordered_map<std::string, int>& batch_pending,
                              std::unordered_set<std::string>& terminal_batches);
 
-    // Process a single LogBatch.
-    void handle_log_batch(const acadia::stream::LogBatch& batch);
+    // Process a single LogBatch: normalise + enqueue into the log queue
+    // (BUG-020: no per-line synchronous DB insert on the reader thread).
+    void handle_log_batch(const acadia::stream::LogBatch& batch, BoundedQueue<LogEntry>& log_queue);
+    // Normalised log entry from a wire LogLine (used by handle_log_batch).
+    static LogEntry make_log_entry(const acadia::stream::LogLine& line, const std::string& batch_run_id);
 };
 
 // X2-003: pure-function stream auth, exposed at namespace scope for unit

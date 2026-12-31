@@ -181,24 +181,27 @@ static std::string normalize_log_severity(const std::string& raw)
     if (s == "fatal" || s == "panic") return "critical";
     if (s == "trace" || s == "debug" || s == "info" || s == "warn" || s == "error" || s == "critical")
         return s;
-    if (s.empty()) return "info";
-    return "info"; // unknown -> info rather than violating the CHECK
+    return "info";
 }
 
-void ClientServiceImpl::handle_log_batch(const acadia::stream::LogBatch& batch)
+LogEntry ClientServiceImpl::make_log_entry(const acadia::stream::LogLine& line, const std::string& batch_run_id)
 {
+    LogEntry e;
+    e.run_id = line.run_id().empty() ? batch_run_id : line.run_id();
+    e.source = line.source();
+    e.severity = normalize_log_severity(line.level());
+    e.message = line.text();
+    return e;
+}
+
+void ClientServiceImpl::handle_log_batch(const acadia::stream::LogBatch& batch, BoundedQueue<LogEntry>& log_queue)
+{
+    // BUG-020: enqueue log entries for the dedicated log writer thread instead
+    // of doing a synchronous DB insert per line on the gRPC reader thread.
     for (const auto& line : batch.lines()) {
-        LogEntry e;
-        e.run_id = line.run_id().empty() ? batch.run_id() : line.run_id();
-        e.source = line.source();
-        e.severity = normalize_log_severity(line.level());
-        e.message = line.text();
-        try {
-            log_svc_.ingest(e);
-        }
-        catch (const std::exception& ex) {
-            // BUG-019: a single bad log line must not kill the stream.
-            spdlog::warn("client_svc: log ingest failed run_id={}: {}", e.run_id, ex.what());
+        LogEntry e = make_log_entry(line, batch.run_id());
+        if (!log_queue.enqueue(std::move(e))) {
+            spdlog::warn("client_svc: log queue closed; dropping log line run_id={}", batch.run_id());
         }
     }
 }
@@ -217,6 +220,20 @@ void ClientServiceImpl::handle_log_batch(const acadia::stream::LogBatch& batch)
     }
 
     BoundedQueue<IngestWork> queue{stream_queue_size_};
+    BoundedQueue<LogEntry> log_queue{log_queue_size_}; // BUG-020
+    std::thread log_writer_thread{[&] {
+        while (true) {
+            auto entry = log_queue.dequeue();
+            if (!entry.has_value())
+                break;
+            try {
+                log_svc_.ingest(*entry);
+            }
+            catch (const std::exception& e) {
+                spdlog::warn("client_svc: log writer ingest failed: {}", e.what());
+            }
+        }
+    }};
     std::atomic<bool> writer_ok{true};
     // Task 88: a batch is acked only after every sample is durably persisted.
     std::mutex ack_mu;
@@ -391,7 +408,7 @@ void ClientServiceImpl::handle_log_batch(const acadia::stream::LogBatch& batch)
 
         case acadia::stream::ClientMessage::kLogBatch: {
             const auto& batch = msg.log_batch();
-            handle_log_batch(batch);
+            handle_log_batch(batch, log_queue);
 
             // Send LogBatchAck.
             acadia::stream::ServerMessage ack_msg;
@@ -433,10 +450,13 @@ void ClientServiceImpl::handle_log_batch(const acadia::stream::LogBatch& batch)
         }
     }
 
-    // Close the queue and wait for writer thread to flush.
+    // Close the queues and wait for writer threads to flush.
     queue.close();
+    log_queue.close();
     if (writer_thread.joinable())
         writer_thread.join();
+    if (log_writer_thread.joinable())
+        log_writer_thread.join();
 
     if (registry_ && !board_id.empty())
         registry_->Unregister(board_id);
