@@ -12,6 +12,36 @@
 namespace acadia::rest
 {
 
+// BUG-013: parse an integer query parameter safely, clamping to [min,max].
+// Returns `def` if the string is empty or not a valid integer.
+inline int parse_int_param(const std::string& raw, int def, int min = 0, int max = 1000)
+{
+    if (raw.empty())
+        return def;
+    try {
+        long v = std::stol(raw);
+        if (v < min) v = min;
+        if (v > max) v = max;
+        return static_cast<int>(v);
+    }
+    catch (const std::exception&) {
+        return def;
+    }
+}
+
+// BUG-013: parse a double query parameter safely, returning `def` on error.
+inline double parse_double_param(const std::string& raw, double def)
+{
+    if (raw.empty())
+        return def;
+    try {
+        return std::stod(raw);
+    }
+    catch (const std::exception&) {
+        return def;
+    }
+}
+
 // If `id` is not a well-formed UUID, answer 400 and return true.
 inline bool invalid_uuid(const std::string& id, std::function<void(const drogon::HttpResponsePtr&)>&& cb)
 {

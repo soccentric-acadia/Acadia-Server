@@ -65,6 +65,12 @@ std::optional<Run> RunRepository::find_by_id(const std::string& id)
 
 std::vector<Run> RunRepository::list(const RunFilter& f)
 {
+    // BUG-014: clamp LIMIT/OFFSET before interpolating into SQL.
+    constexpr int kMaxLimit = 1000;
+    constexpr int kMaxOffset = 10000000;
+    int lim = f.limit < 0 ? 0 : (f.limit > kMaxLimit ? kMaxLimit : f.limit);
+    int off = f.offset < 0 ? 0 : (f.offset > kMaxOffset ? kMaxOffset : f.offset);
+
     auto db = db::get_db_client();
     std::ostringstream sql;
     std::vector<std::string> params;
@@ -97,7 +103,7 @@ std::vector<Run> RunRepository::list(const RunFilter& f)
         ++p;
     }
 
-    sql << " ORDER BY created_at DESC LIMIT " << f.limit << " OFFSET " << f.offset;
+    sql << " ORDER BY created_at DESC LIMIT " << lim << " OFFSET " << off;
     // Build the SQL call with variable parameters.
     // X2-005 startup-crash fix: the old switch fell into a default branch that
     // bound params[0]/params[1] even when the SQL had 0 or 1 placeholders —

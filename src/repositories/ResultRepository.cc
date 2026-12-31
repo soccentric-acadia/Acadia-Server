@@ -131,6 +131,12 @@ std::optional<Result> ResultRepository::find_by_id(const std::string& id)
 
 std::vector<Result> ResultRepository::list(const ResultFilter& f)
 {
+    // BUG-014: clamp LIMIT/OFFSET before interpolating into SQL.
+    constexpr int kMaxLimit = 1000;
+    constexpr int kMaxOffset = 10000000;
+    int lim = f.limit < 0 ? 0 : (f.limit > kMaxLimit ? kMaxLimit : f.limit);
+    int off = f.offset < 0 ? 0 : (f.offset > kMaxOffset ? kMaxOffset : f.offset);
+
     auto db = db::get_db_client();
     std::ostringstream sql;
     std::vector<std::string> params;
@@ -183,7 +189,7 @@ std::vector<Result> ResultRepository::list(const ResultFilter& f)
         params.push_back(f.until);
     }
 
-    sql << " ORDER BY timestamp ASC LIMIT " << f.limit << " OFFSET " << f.offset;
+    sql << " ORDER BY timestamp ASC LIMIT " << lim << " OFFSET " << off;
 
     // Build a variadic call dynamically based on param count.
     // Drogon's execSqlSync is variadic; we support up to 8 bind params.

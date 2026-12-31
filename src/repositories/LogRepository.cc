@@ -34,6 +34,12 @@ LogEntry LogRepository::insert(const LogEntry& e)
 
 std::vector<LogEntry> LogRepository::list(const LogFilter& f)
 {
+    // BUG-014: clamp LIMIT/OFFSET before interpolating into SQL.
+    constexpr int kMaxLimit = 1000;
+    constexpr int kMaxOffset = 10000000;
+    int lim = f.limit < 0 ? 0 : (f.limit > kMaxLimit ? kMaxLimit : f.limit);
+    int off = f.offset < 0 ? 0 : (f.offset > kMaxOffset ? kMaxOffset : f.offset);
+
     auto db = db::get_db_client();
     std::ostringstream sql;
     std::vector<std::string> params;
@@ -66,7 +72,7 @@ std::vector<LogEntry> LogRepository::list(const LogFilter& f)
         params.push_back(f.query);
     }
 
-    sql << " ORDER BY timestamp DESC LIMIT " << f.limit << " OFFSET " << f.offset;
+    sql << " ORDER BY timestamp DESC LIMIT " << lim << " OFFSET " << off;
     // SRV-134: port the RunRepository X2-005 fix. The old switch had a
     // `default` branch binding params[0]/params[1] even when the SQL had 0 or
     // 1 placeholders (UB/crash on GET /api/v1/logs with no filters) and only

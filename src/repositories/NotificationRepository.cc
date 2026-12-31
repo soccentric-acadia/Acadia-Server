@@ -27,13 +27,19 @@ Notification NotificationRepository::create(const std::string& kind, const std::
 
 std::vector<Notification> NotificationRepository::list(const NotificationFilter& f)
 {
+    // BUG-014: clamp LIMIT/OFFSET before interpolating into SQL.
+    constexpr int kMaxLimit = 1000;
+    constexpr int kMaxOffset = 10000000;
+    int lim = f.limit < 0 ? 0 : (f.limit > kMaxLimit ? kMaxLimit : f.limit);
+    int off = f.offset < 0 ? 0 : (f.offset > kMaxOffset ? kMaxOffset : f.offset);
+
     auto db = db::get_db_client();
     std::string sql = "SELECT id, kind, payload::TEXT, read_at::TEXT, created_at::TEXT"
                       " FROM notifications";
     if (f.unread_only)
         sql += " WHERE read_at IS NULL";
     sql += " ORDER BY created_at DESC LIMIT $1 OFFSET $2";
-    auto rows = db->execSqlSync(sql, f.limit, f.offset);
+    auto rows = db->execSqlSync(sql, lim, off);
     std::vector<Notification> out;
     for (const auto& r : rows)
         out.push_back(row_to_notif(r));

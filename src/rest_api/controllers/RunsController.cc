@@ -197,9 +197,9 @@ void RunsController::list(const drogon::HttpRequestPtr& req, std::function<void(
     auto lim = req->getParameter("limit");
     auto off = req->getParameter("offset");
     if (!lim.empty())
-        f.limit = std::stoi(lim);
+        f.limit = parse_int_param(lim, f.limit, 0, 1000);
     if (!off.empty())
-        f.offset = std::stoi(off);
+        f.offset = parse_int_param(off, f.offset, 0, 1000000);
     auto runs = svc_.list_runs(f);
     Json::Value arr{Json::arrayValue};
     for (const auto& r : runs)

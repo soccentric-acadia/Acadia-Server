@@ -1,4 +1,5 @@
 #include "rest_api/controllers/LogsController.h"
+#include "rest_api/HttpErrors.h"
 #include <condition_variable>
 #include <cstring>
 #include <drogon/HttpResponse.h>
@@ -23,9 +24,9 @@ void LogsController::list(const drogon::HttpRequestPtr& req, std::function<void(
     if (auto p = req->getParameter("level"); !p.empty())
         f.severity = p;
     if (auto p = req->getParameter("limit"); !p.empty())
-        f.limit = std::stoi(p);
+        f.limit = parse_int_param(p, f.limit, 0, 1000);
     if (auto p = req->getParameter("offset"); !p.empty())
-        f.offset = std::stoi(p);
+        f.offset = parse_int_param(p, f.offset, 0, 1000000);
 
     auto entries = svc_.list(f);
     Json::Value arr{Json::arrayValue};
@@ -141,9 +142,9 @@ void LogsController::global_list(const drogon::HttpRequestPtr& req, std::functio
     if (auto p = req->getParameter("after"); !p.empty())
         f.from_ts = p;
     if (auto p = req->getParameter("limit"); !p.empty())
-        f.limit = std::stoi(p);
+        f.limit = parse_int_param(p, f.limit, 0, 1000);
     if (auto p = req->getParameter("offset"); !p.empty())
-        f.offset = std::stoi(p);
+        f.offset = parse_int_param(p, f.offset, 0, 1000000);
 
     auto entries = svc_.list(f);
     Json::Value arr{Json::arrayValue};
@@ -163,7 +164,7 @@ void LogsController::search(const drogon::HttpRequestPtr& req, std::function<voi
     if (auto p = req->getParameter("run_id"); !p.empty())
         f.run_id = p;
     if (auto p = req->getParameter("limit"); !p.empty())
-        f.limit = std::stoi(p);
+        f.limit = parse_int_param(p, f.limit, 0, 500);
     f.limit = std::min(f.limit, 500);
 
     auto entries = svc_.list(f);

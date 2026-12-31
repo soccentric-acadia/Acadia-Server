@@ -23,6 +23,12 @@ void AuditRepository::log(const std::string& user_id, const std::string& action,
 
 std::vector<AuditEntry> AuditRepository::list(const AuditFilter& f)
 {
+    // BUG-014: clamp LIMIT/OFFSET before interpolating into SQL.
+    constexpr int kMaxLimit = 1000;
+    constexpr int kMaxOffset = 10000000;
+    int lim = f.limit < 0 ? 0 : (f.limit > kMaxLimit ? kMaxLimit : f.limit);
+    int off = f.offset < 0 ? 0 : (f.offset > kMaxOffset ? kMaxOffset : f.offset);
+
     auto db = db::get_db_client();
     std::ostringstream sql;
     std::vector<std::string> params;
@@ -53,7 +59,7 @@ std::vector<AuditEntry> AuditRepository::list(const AuditFilter& f)
         params.push_back(f.to_ts);
     }
 
-    sql << " ORDER BY created_at DESC LIMIT " << f.limit << " OFFSET " << f.offset;
+    sql << " ORDER BY created_at DESC LIMIT " << lim << " OFFSET " << off;
     auto rows = [&]() -> drogon::orm::Result {
         switch (params.size()) {
         case 0:

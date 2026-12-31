@@ -119,7 +119,7 @@ void ModulesController::compare_runs(const drogon::HttpRequestPtr& req, std::fun
     double drift_pct = 5.0;
     auto dp = req->getParameter("drift_pct");
     if (!dp.empty())
-        drift_pct = std::stod(dp);
+        drift_pct = parse_double_param(dp, drift_pct);
     auto entries = cmp_svc_.compare(a, b, drift_pct);
     Json::Value arr{Json::arrayValue};
     for (const auto& e : entries) {
