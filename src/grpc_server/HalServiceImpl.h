@@ -7,6 +7,7 @@
 
 #include "config/Settings.h"
 #include "registry/ModuleRegistry.h"
+#include "grpc_server/ClientRegistry.h"
 #include "services/LogService.h"
 #include "services/ModuleService.h"
 #include "services/RunService.h"
@@ -16,6 +17,7 @@
 
 #include <grpcpp/grpcpp.h>
 
+#include <memory>
 #include <string>
 
 namespace acadia::grpc
@@ -24,7 +26,8 @@ namespace acadia::grpc
 class HalServiceImpl final : public hal::HalService::Service
 {
   public:
-    HalServiceImpl(RunService& run_svc, LogService& log_svc, ModuleService& mod_svc, const Settings& settings);
+    HalServiceImpl(RunService& run_svc, LogService& log_svc, ModuleService& mod_svc, const Settings& settings,
+                   std::shared_ptr<acadia::grpc::ClientRegistry> registry = nullptr);
 
     // Unary RPC — run a single-shot test for one module.
     ::grpc::Status RunSingleShot(::grpc::ServerContext* ctx, const hal::SingleShotRequest* req, hal::common::ResultEnvelope* resp) override;
@@ -69,6 +72,8 @@ class HalServiceImpl final : public hal::HalService::Service
     LogService& log_svc_;
     ModuleService& mod_svc_;
     const Settings& settings_;
+    std::shared_ptr<acadia::grpc::ClientRegistry> registry_;
+    bool has_connected_board() const;
 
     // Active runs: run_id → cancellation flag (unique_ptr prevents leak)
     std::mutex cancel_mutex_;

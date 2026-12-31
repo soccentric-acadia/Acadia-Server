@@ -18,9 +18,17 @@
 namespace acadia::grpc
 {
 
-HalServiceImpl::HalServiceImpl(RunService& run_svc, LogService& log_svc, ModuleService& mod_svc, const Settings& settings)
-    : run_svc_(run_svc), log_svc_(log_svc), mod_svc_(mod_svc), settings_(settings)
+HalServiceImpl::HalServiceImpl(RunService& run_svc, LogService& log_svc, ModuleService& mod_svc, const Settings& settings,
+                               std::shared_ptr<acadia::grpc::ClientRegistry> registry)
+    : run_svc_(run_svc), log_svc_(log_svc), mod_svc_(mod_svc), settings_(settings), registry_(std::move(registry))
 {
+}
+
+bool HalServiceImpl::has_connected_board() const
+{
+    if (!registry_)
+        return true; // cannot check — allow (tests / standalone)
+    return !registry_->connected().empty();
 }
 
 ::grpc::Status HalServiceImpl::validate_module(const std::string& module_id)
@@ -100,6 +108,10 @@ void HalServiceImpl::persist_result(const std::string& run_id, const hal::common
         w["indentation"] = "";
         cfg_json = Json::writeString(w, snap);
     }
+    // BUG-057: fail fast when no board is connected instead of blocking for 120s.
+    if (!has_connected_board()) {
+        return ::grpc::Status{::grpc::StatusCode::UNAVAILABLE, "no connected board"};
+    }
     auto run = run_svc_.start_run(cfg_json, "single_shot", "single_shot", "");
 
     // Bounded wait for the dispatcher-driven device execution.
@@ -162,6 +174,12 @@ void HalServiceImpl::run_streaming(::grpc::ServerContext* ctx, const std::string
     const auto dl = ctx->deadline();
     const bool has_deadline = dl != std::chrono::system_clock::time_point::max();
 
+    // BUG-056: streaming modes must execute on a real board; refuse when none
+    // is connected rather than fabricating an undispatched run.
+    if (!has_connected_board()) {
+        spdlog::warn("grpc: {} requested but no board is connected", run_mode);
+        return;
+    }
     auto run = run_svc_.start_run("{}", run_mode, run_mode, "");
     run_svc_.mark_running(run.id);
     spdlog::info("grpc: {} run_id={} module_id={} forever={}", run_mode, run.id, module_id, run_forever);
