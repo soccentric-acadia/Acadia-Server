@@ -5,6 +5,7 @@ Notable changes to this repository, newest first.
 ## Unreleased
 
 - Add the proprietary license notice, contributing guide, security policy and this changelog.
+- ingest: ConfigureAck NACK fails the run instead of leaving it running forever (IVV-057)
 - rest(sse): live-run events moved to the shared contract (run.start, module.transition, result, run.complete) on /api/v1/runs/{id}/events; /stream added as an alias; reconnect replays run.start, landed results and run.complete (IVV-027, IVV-028)
 - ingest: map terminal batch RunState to run status (FAILED -> failed, CANCELLED -> cancelled) instead of always completed (IVV-021)
 

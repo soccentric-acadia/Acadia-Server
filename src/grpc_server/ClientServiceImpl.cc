@@ -499,7 +499,18 @@ void ClientServiceImpl::handle_log_batch(const acadia::stream::LogBatch& batch, 
         case acadia::stream::ClientMessage::kConfigureAck: {
             const auto& ack = msg.configure_ack();
             if (!ack.ok()) {
-                spdlog::warn("client_svc: ConfigureAck NACK run_id={} field={} error={}", ack.run_id(), ack.field(), ack.error());
+                // IVV-057: a ConfigureRun NACK must fail the run — otherwise it
+                // hangs in 'running' forever after StartRun.
+                spdlog::warn("client_svc: ConfigureAck NACK run_id={} field={} error={}",
+                             ack.run_id(), ack.field(), ack.error());
+                try {
+                    run_svc_.complete_run(ack.run_id(), "failed",
+                                          ack.error().empty() ? "client rejected configure"
+                                                              : ack.error());
+                } catch (const std::exception& e) {
+                    spdlog::warn("client_svc: NACK complete_run failed run_id={}: {}",
+                                 ack.run_id(), e.what());
+                }
             }
             break;
         }
