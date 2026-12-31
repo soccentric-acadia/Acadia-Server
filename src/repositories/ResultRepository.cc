@@ -111,7 +111,11 @@ Result ResultRepository::insert_in_txn(drogon::orm::DbClientPtr db, const Result
 
     saved.subtests = r.subtests;
 
-    upsert_run_summary(saved.run_id, saved.module_id, saved.test_id, saved.status, saved.severity, saved.timestamp);
+    // BUG-017/018: upsert the summary on the SAME transaction client, and only
+    // for top-level results (children must not inflate run_summaries).
+    if (!saved.parent_id.has_value()) {
+        upsert_run_summary(db, saved.run_id, saved.module_id, saved.test_id, saved.status, saved.severity, saved.timestamp);
+    }
 
     return saved;
 }
@@ -386,10 +390,9 @@ std::vector<Result> ResultRepository::get_subtests(const std::string& parent_id)
 
 // ── upsert_run_summary ───────────────────────────────────────────────────────
 
-void ResultRepository::upsert_run_summary(const std::string& run_id, const std::string& module_id, const std::string& test_id, int16_t status, int16_t severity,
-                                          const std::string& timestamp)
+void ResultRepository::upsert_run_summary(drogon::orm::DbClientPtr db, const std::string& run_id, const std::string& module_id, const std::string& test_id,
+                                          int16_t status, int16_t severity, const std::string& timestamp)
 {
-    auto db = db::get_db_client();
     // Task 93: ordering-safe — only overwrite last_* when the incoming result is
     // NEWER (>= existing timestamp). Out-of-order/replayed results cannot
     // regress the summary; result_count still increments (idempotent-ish count).

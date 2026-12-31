@@ -142,8 +142,8 @@ class ResultRepository
     std::vector<Result> get_subtests(const std::string& parent_id);
 
     // Upsert run_summaries for a result.  Called after every insert.
-    void upsert_run_summary(const std::string& run_id, const std::string& module_id, const std::string& test_id, int16_t status, int16_t severity,
-                            const std::string& timestamp);
+    void upsert_run_summary(drogon::orm::DbClientPtr db, const std::string& run_id, const std::string& module_id, const std::string& test_id,
+                            int16_t status, int16_t severity, const std::string& timestamp);
 };
 
 } // namespace acadia
