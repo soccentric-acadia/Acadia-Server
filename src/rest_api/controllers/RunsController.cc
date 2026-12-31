@@ -125,10 +125,17 @@ static Json::Value result_to_json(const Result& r)
 // Escape a CSV field (quote if contains comma/quote/newline).
 static std::string csv_field(const std::string& s)
 {
-    if (s.find_first_of(",\"\n\r") == std::string::npos)
-        return s;
+    // SEC-007: neutralise spreadsheet formula injection — fields starting with
+    // =, +, -, @ (or tab/CR) are prefixed with a single quote so they are
+    // treated as text by Excel/LibreOffice/Sheets.
+    std::string v = s;
+    if (!v.empty() && (v[0] == '=' || v[0] == '+' || v[0] == '-' || v[0] == '@' || v[0] == '\t' || v[0] == '\r')) {
+        v = "'" + v;
+    }
+    if (v.find_first_of(",\"\n\r") == std::string::npos)
+        return v;
     std::string out = "\"";
-    for (char c : s) {
+    for (char c : v) {
         if (c == '"')
             out += '"';
         out += c;
