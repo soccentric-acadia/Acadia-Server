@@ -233,6 +233,12 @@ uint64_t RunService::subscribe_results(const std::string& run_id, ResultSubscrib
     return id;
 }
 
+std::size_t RunService::subscriber_count() const
+{
+    std::lock_guard<std::mutex> lock{subs_mutex_};
+    return subs_.size();
+}
+
 void RunService::unsubscribe_results(uint64_t sub_id)
 {
     std::lock_guard<std::mutex> lock{subs_mutex_};

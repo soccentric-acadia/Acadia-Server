@@ -72,6 +72,16 @@ struct LogSseCtx
 
 void LogsController::tail(const drogon::HttpRequestPtr& req, std::function<void(const drogon::HttpResponsePtr&)>&& cb, std::string run_id)
 {
+    // BUG-060: cap concurrent log-tail streams.
+    static constexpr std::size_t kMaxSubscribers = 100;
+    if (svc_.subscriber_count() >= kMaxSubscribers) {
+        Json::Value err;
+        err["error"] = "too many active log streams";
+        auto r = drogon::HttpResponse::newHttpJsonResponse(err);
+        r->setStatusCode(drogon::k429TooManyRequests);
+        cb(r);
+        return;
+    }
     // Filter context for this tail subscription (run_id may be empty = all logs).
     auto ctx = std::make_shared<LogSseCtx>();
 

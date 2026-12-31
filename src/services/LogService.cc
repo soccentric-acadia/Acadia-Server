@@ -23,6 +23,12 @@ uint64_t LogService::subscribe(LogSubscriber cb)
     return id;
 }
 
+std::size_t LogService::subscriber_count() const
+{
+    std::lock_guard<std::mutex> lock{subs_mutex_};
+    return subs_.size();
+}
+
 void LogService::unsubscribe(uint64_t sub_id)
 {
     std::lock_guard<std::mutex> lock{subs_mutex_};

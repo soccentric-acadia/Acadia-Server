@@ -76,6 +76,7 @@ class RunService
     // Subscribe to live results for a run (REST/WebSocket live tail).
     uint64_t subscribe_results(const std::string& run_id, ResultSubscriber cb);
     void unsubscribe_results(uint64_t sub_id);
+    std::size_t subscriber_count() const;
 
     // Notify all subscribers of a new result.
     void broadcast_result(const std::string& run_id, const Result& r);
@@ -121,7 +122,7 @@ class RunService
     std::function<void(const std::string&, const std::string&)> run_completed_cb_;
     std::function<void(const std::string&, const std::string&)> control_handler_;
 
-    std::mutex subs_mutex_;
+    mutable std::mutex subs_mutex_;
     std::unordered_map<uint64_t, ResultSubscriber> subs_;
     std::unordered_map<std::string, std::vector<uint64_t>> run_subs_;
     std::atomic<uint64_t> next_sub_id_{1};

@@ -429,6 +429,16 @@ struct RunSseCtx
 
 void RunsController::events(const drogon::HttpRequestPtr& /*req*/, std::function<void(const drogon::HttpResponsePtr&)>&& cb, std::string id)
 {
+    // BUG-060: cap concurrent SSE subscribers to avoid resource exhaustion.
+    static constexpr std::size_t kMaxSubscribers = 100;
+    if (svc_.subscriber_count() >= kMaxSubscribers) {
+        Json::Value err;
+        err["error"] = "too many active event streams";
+        auto r = drogon::HttpResponse::newHttpJsonResponse(err);
+        r->setStatusCode(drogon::k429TooManyRequests);
+        cb(r);
+        return;
+    }
     if (invalid_uuid(id, std::function<void(const drogon::HttpResponsePtr&)>(cb))) return;
     // Emit initial run-state event.
     try {

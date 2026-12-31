@@ -25,6 +25,7 @@ class LogService
     // SSE / live tail subscription.
     uint64_t subscribe(LogSubscriber cb);
     void unsubscribe(uint64_t sub_id);
+    std::size_t subscriber_count() const;
     void broadcast(const LogEntry& e);
 
     // Bookmarks and saved views
@@ -37,7 +38,7 @@ class LogService
 
   private:
     LogRepository log_repo_;
-    std::mutex subs_mutex_;
+    mutable std::mutex subs_mutex_;
     std::unordered_map<uint64_t, LogSubscriber> subs_;
     std::atomic<uint64_t> next_sub_id_{1};
 };
