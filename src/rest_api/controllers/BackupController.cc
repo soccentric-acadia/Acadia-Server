@@ -38,20 +38,6 @@ namespace acadia::rest
 namespace
 {
 
-// Single-quote a shell argument so it survives metacharacters.
-std::string shell_quote(const std::string& s)
-{
-    std::string out = "'";
-    for (char c : s) {
-        if (c == '\'')
-            out += "'\\''";
-        else
-            out += c;
-    }
-    out += "'";
-    return out;
-}
-
 // libpq DSN value escaping (SRV-083): quote when it contains '=', ' ', or a
 // leading/trailing backslash; escape backslash and double-quote inside.
 std::string dsn_quote(const std::string& v)

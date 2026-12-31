@@ -66,7 +66,7 @@ std::vector<std::string> test_names_of(const Json::Value& entry)
 
 RunDispatcher::RunDispatcher(acadia::RunService& run_svc, acadia::grpc::ClientRegistry& registry,
                              const acadia::ModuleService* module_svc)
-    : run_svc_(run_svc), registry_(registry), module_svc_(module_svc)
+    : run_svc_(run_svc), module_svc_(module_svc), registry_(registry)
 {
 }
 
