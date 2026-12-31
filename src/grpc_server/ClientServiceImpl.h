@@ -26,6 +26,7 @@
 #include <atomic>
 #include <memory>
 #include <string>
+#include <unordered_set>
 #include <thread>
 
 namespace acadia::grpc
@@ -48,6 +49,7 @@ class ClientServiceImpl final : public acadia::stream::ClientService::Service
         std::string module_version;
         std::string mode;
         int64_t batch_seq = 0; // Task 88: ack after this batch's samples persist
+        bool terminal = false; // BUG-004: complete run only after this batch persists
         hal::common::TestResult tr;
     };
 
@@ -62,7 +64,8 @@ class ClientServiceImpl final : public acadia::stream::ClientService::Service
     // Tracks per-batch pending counts so the writer acks only after durable
     // persist (tasks 87/88/89).
     void handle_result_batch(const acadia::stream::TestResultBatch& batch, BoundedQueue<IngestWork>& queue,
-                             std::unordered_map<std::string, int>& batch_pending);
+                             std::unordered_map<std::string, int>& batch_pending,
+                             std::unordered_set<std::string>& terminal_batches);
 
     // Process a single LogBatch.
     void handle_log_batch(const acadia::stream::LogBatch& batch);

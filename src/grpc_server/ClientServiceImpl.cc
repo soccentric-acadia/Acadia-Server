@@ -62,7 +62,8 @@ ClientServiceImpl::ClientServiceImpl(RunService& run_svc, LogService& log_svc, s
 // ── Handle a TestResultBatch ──────────────────────────────────────────────────
 
 void ClientServiceImpl::handle_result_batch(const acadia::stream::TestResultBatch& batch, BoundedQueue<IngestWork>& queue,
-                                            std::unordered_map<std::string, int>& batch_pending)
+                                            std::unordered_map<std::string, int>& batch_pending,
+                                            std::unordered_set<std::string>& terminal_batches)
 {
 
     const std::string mode = std::to_string(static_cast<int>(batch.mode()));
@@ -118,6 +119,7 @@ void ClientServiceImpl::handle_result_batch(const acadia::stream::TestResultBatc
         work.module_version = "";
         work.mode = mode;
         work.batch_seq = batch.batch_seq();
+        work.terminal = batch.terminal();
         work.tr = std::move(tr);
 
         // Task 89: saturation propagates rather than silently dropping.
@@ -129,8 +131,11 @@ void ClientServiceImpl::handle_result_batch(const acadia::stream::TestResultBatc
         }
         ++enqueued;
     }
-    if (enqueued > 0)
+    if (enqueued > 0) {
         batch_pending[batch_key] = enqueued;
+        if (batch.terminal())
+            terminal_batches.insert(batch_key);
+    }
 }
 
 // ── Handle a LogBatch ────────────────────────────────────────────────────────
@@ -165,6 +170,7 @@ void ClientServiceImpl::handle_log_batch(const acadia::stream::LogBatch& batch)
     // Task 88: a batch is acked only after every sample is durably persisted.
     std::mutex ack_mu;
     std::unordered_map<std::string, int> batch_pending;
+    std::unordered_set<std::string> terminal_batches; // BUG-004
     // Task 90 + SRV-044: batch-level dedupe state. last_batch_seq tracks the
     // highest batch_seq ingested per run (gap detection); seen_batches holds
     // the "run_id:seq" keys already ingested so a replayed batch is acked
@@ -241,6 +247,18 @@ void ClientServiceImpl::handle_log_batch(const acadia::stream::LogBatch& batch)
                 }
             }
             if (ack_batch) {
+                // BUG-004: if this was the terminal batch, complete the run now
+                // that all its samples are durably persisted (not on the reader
+                // thread before the queue drained).
+                bool is_terminal = false;
+                {
+                    std::lock_guard<std::mutex> tlk(ack_mu);
+                    is_terminal = terminal_batches.erase(key) > 0;
+                }
+                if (is_terminal) {
+                    spdlog::info("client_svc: terminal batch persisted run_id={}", work->run_id);
+                    run_svc_.complete_run(work->run_id, "completed");
+                }
                 acadia::stream::ServerMessage ack_msg;
                 auto* ack = ack_msg.mutable_batch_ack();
                 ack->set_run_id(work->run_id);
@@ -272,13 +290,9 @@ void ClientServiceImpl::handle_log_batch(const acadia::stream::LogBatch& batch)
         case acadia::stream::ClientMessage::kResultBatch: {
             const auto& batch = msg.result_batch();
             // Task 88: ack is sent by the writer thread after durable persist.
-            handle_result_batch(batch, queue, batch_pending);
-
-            // If terminal batch, finalize the run.
-            if (batch.terminal()) {
-                spdlog::info("client_svc: terminal batch run_id={} module_id={}", batch.run_id(), batch.module_id());
-                run_svc_.complete_run(batch.run_id(), "completed");
-            }
+            handle_result_batch(batch, queue, batch_pending, terminal_batches);
+            // BUG-004: terminal completion is deferred to the writer thread
+            // once the batch's samples are durable (see writer_thread).
             break;
         }
 
