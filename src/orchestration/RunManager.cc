@@ -1,4 +1,5 @@
 #include "orchestration/RunManager.h"
+#include "util/JsonPayload.h"
 #include "services/RunService.h"
 #include <spdlog/spdlog.h>
 #include <sstream>
@@ -25,25 +26,23 @@ void RunManager::on_result(const std::string& run_id, const Result& result)
     // ── Notification triggers ────────────────────────────────────────────────
     // test.failure: FAIL/ERROR/TIMEOUT with ERROR or CRITICAL severity.
     if (RunService::is_terminal_failure(saved.status, saved.severity)) {
-        std::ostringstream p;
-        p << R"({"run_id":")" << run_id << "\","
-          << R"("module_id":")" << saved.module_id << "\","
-          << R"("test_id":")" << saved.test_id << "\","
-          << R"("status":")" << saved.status << "\","
-          << R"("severity":")" << saved.severity << "\","
-          << R"("result_id":")" << saved.id << "\"}";
-        notif_svc_.emit("test.failure", p.str());
+        notif_svc_.emit("test.failure",
+                        util::json_object({{"run_id", run_id},
+                                           {"module_id", saved.module_id},
+                                           {"test_id", saved.test_id},
+                                           {"status", std::to_string(saved.status)},
+                                           {"severity", std::to_string(saved.severity)},
+                                           {"result_id", saved.id}}));
         spdlog::info("RunManager: test.failure emitted run_id={} module_id={}", run_id, saved.module_id);
     }
 
     // test.warning: FAIL/ERROR with WARNING severity.
     if (RunService::is_warning(saved.status, saved.severity)) {
-        std::ostringstream p;
-        p << R"({"run_id":")" << run_id << "\","
-          << R"("module_id":")" << saved.module_id << "\","
-          << R"("test_id":")" << saved.test_id << "\","
-          << R"("result_id":")" << saved.id << "\"}";
-        notif_svc_.emit("test.warning", p.str());
+        notif_svc_.emit("test.warning",
+                        util::json_object({{"run_id", run_id},
+                                           {"module_id", saved.module_id},
+                                           {"test_id", saved.test_id},
+                                           {"result_id", saved.id}}));
     }
 }
 

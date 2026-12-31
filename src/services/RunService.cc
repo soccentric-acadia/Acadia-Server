@@ -1,5 +1,6 @@
 #include "services/RunService.h"
 #include "util/Errors.h"
+#include "util/JsonPayload.h"
 #include "util/ResultConvert.h"
 
 #include <spdlog/spdlog.h>
@@ -111,14 +112,14 @@ std::string RunService::module_badge(const RunModuleSummary& s, bool module_enab
 void RunService::complete_run(const std::string& run_id, const std::string& status, const std::string& error)
 {
     run_repo_.set_ended(run_id, status, error);
-    audit_repo_.log("", "run." + status, "run", run_id, error.empty() ? "{}" : R"({"error":")" + error + "\"}");
+    audit_repo_.log("", "run." + status, "run", run_id, error.empty() ? "{}" : util::json_object({{"error", error}}));
     spdlog::info("run: {} id={}", status, run_id);
 
     if (status == "completed" || status == "failed") {
         std::string kind = (status == "failed") ? "run.failed" : "run.completed";
-        notif_repo_.create(kind, R"({"run_id":")" + run_id + R"(","status":")" + status + "\"}");
+        notif_repo_.create(kind, util::json_object({{"run_id", run_id}, {"status", status}}));
     } else if (status == "cancelled") {
-        notif_repo_.create("run.aborted", R"({"run_id":")" + run_id + "\"}");
+        notif_repo_.create("run.aborted", util::json_object({{"run_id", run_id}}));
         audit_repo_.log("", "run.aborted_with_partial_results", "run", run_id, "{}");
     }
 

@@ -2,6 +2,7 @@
 #include "util/Errors.h"
 #include "util/Hash.h"
 #include "util/Uuid.h"
+#include "util/JsonPayload.h"
 
 #include <spdlog/spdlog.h>
 
@@ -70,7 +71,7 @@ OtaUpgrade OtaService::accept_artifact(const std::string& filename, const std::s
     u.created_by = actor_user_id;
 
     auto saved = repo_.create(u);
-    audit_repo_.log(actor_user_id, "ota.artifact.uploaded", "ota_upgrade", saved.id, R"({"filename":")" + filename + "\"}");
+    audit_repo_.log(actor_user_id, "ota.artifact.uploaded", "ota_upgrade", saved.id, util::json_object({{"filename", filename}}));
     spdlog::info("ota: artifact accepted id={} hash={} size={}", saved.id, hash, size);
     return saved;
 }
@@ -129,7 +130,7 @@ OtaUpgrade OtaService::rollback(const std::string& upgrade_id, const std::string
     rb.rolled_back_from = upgrade_id;
     rb.created_by = actor_user_id;
     auto saved = repo_.create(rb);
-    audit_repo_.log(actor_user_id, "ota.rollback.triggered", "ota_upgrade", saved.id, R"({"rolled_back_from":")" + upgrade_id + "\"}");
+    audit_repo_.log(actor_user_id, "ota.rollback.triggered", "ota_upgrade", saved.id, util::json_object({{"rolled_back_from", upgrade_id}}));
     return saved;
 }
 
