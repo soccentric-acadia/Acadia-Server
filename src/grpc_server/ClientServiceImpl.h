@@ -36,7 +36,7 @@ class ClientServiceImpl final : public acadia::stream::ClientService::Service
 {
   public:
     ClientServiceImpl(RunService& run_svc, LogService& log_svc, std::shared_ptr<ClientRegistry> registry, BoardRepository* board_repo,
-                      std::string stream_token = {});
+                      std::string stream_token = {}, std::size_t stream_queue_size = 1024, std::size_t log_queue_size = 4096);
 
     ::grpc::Status Connect(::grpc::ServerContext* ctx,
                            ::grpc::ServerReaderWriter<acadia::stream::ServerMessage, acadia::stream::ClientMessage>* stream) override;
@@ -59,6 +59,8 @@ class ClientServiceImpl final : public acadia::stream::ClientService::Service
     std::shared_ptr<ClientRegistry> registry_; // Task 85: control dispatch
     BoardRepository* board_repo_ = nullptr;
     std::string stream_token_; // X2-003: required stream metadata token
+    std::size_t stream_queue_size_ = 1024; // BUG-021
+    std::size_t log_queue_size_ = 4096;    // BUG-021
     // Task 91: board lifecycle persistence
 
     // Process a single TestResultBatch, enqueue each sample for DB write.

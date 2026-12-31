@@ -6,6 +6,8 @@
 
 #include <spdlog/spdlog.h>
 
+#include <algorithm>
+#include <cctype>
 #include <chrono>
 #include <mutex>
 #include <thread>
@@ -18,8 +20,9 @@ namespace acadia::grpc
 static constexpr std::size_t kQueueCapacity = 1024;
 
 ClientServiceImpl::ClientServiceImpl(RunService& run_svc, LogService& log_svc, std::shared_ptr<ClientRegistry> registry, BoardRepository* board_repo,
-                                     std::string stream_token)
-    : run_svc_(run_svc), log_svc_(log_svc), registry_(std::move(registry)), board_repo_(board_repo), stream_token_(std::move(stream_token))
+                                     std::string stream_token, std::size_t stream_queue_size, std::size_t log_queue_size)
+    : run_svc_(run_svc), log_svc_(log_svc), registry_(std::move(registry)), board_repo_(board_repo), stream_token_(std::move(stream_token)),
+      stream_queue_size_(stream_queue_size ? stream_queue_size : 1024), log_queue_size_(log_queue_size ? log_queue_size : 4096)
 {
 }
 
@@ -168,15 +171,35 @@ void ClientServiceImpl::handle_result_batch(const acadia::stream::TestResultBatc
 
 // ── Handle a LogBatch ────────────────────────────────────────────────────────
 
+// BUG-019: normalise client log levels to the values allowed by the
+// log_entries.severity CHECK (trace/debug/info/warn/error/critical).
+static std::string normalize_log_severity(const std::string& raw)
+{
+    std::string s = raw;
+    std::transform(s.begin(), s.end(), s.begin(), [](unsigned char c) { return static_cast<char>(std::tolower(c)); });
+    if (s == "warning") return "warn";
+    if (s == "fatal" || s == "panic") return "critical";
+    if (s == "trace" || s == "debug" || s == "info" || s == "warn" || s == "error" || s == "critical")
+        return s;
+    if (s.empty()) return "info";
+    return "info"; // unknown -> info rather than violating the CHECK
+}
+
 void ClientServiceImpl::handle_log_batch(const acadia::stream::LogBatch& batch)
 {
     for (const auto& line : batch.lines()) {
         LogEntry e;
         e.run_id = line.run_id().empty() ? batch.run_id() : line.run_id();
         e.source = line.source();
-        e.severity = line.level();
+        e.severity = normalize_log_severity(line.level());
         e.message = line.text();
-        log_svc_.ingest(e);
+        try {
+            log_svc_.ingest(e);
+        }
+        catch (const std::exception& ex) {
+            // BUG-019: a single bad log line must not kill the stream.
+            spdlog::warn("client_svc: log ingest failed run_id={}: {}", e.run_id, ex.what());
+        }
     }
 }
 
@@ -193,7 +216,7 @@ void ClientServiceImpl::handle_log_batch(const acadia::stream::LogBatch& batch)
             return status;
     }
 
-    BoundedQueue<IngestWork> queue{kQueueCapacity};
+    BoundedQueue<IngestWork> queue{stream_queue_size_};
     std::atomic<bool> writer_ok{true};
     // Task 88: a batch is acked only after every sample is durably persisted.
     std::mutex ack_mu;
