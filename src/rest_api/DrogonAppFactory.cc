@@ -17,6 +17,7 @@
 #include "rest_api/controllers/UsersController.h"
 #include "rest_api/filters/AuthFilter.h"
 #include "services/CompareService.h"
+#include "util/Errors.h"
 
 #include <cstdlib>
 #include <filesystem>
@@ -73,6 +74,33 @@ void configure_drogon_app(const Settings& settings, AuthService& auth_svc, RunSe
 
     int threads = static_cast<int>(settings.concurrency.http_threads);
     app.setThreadNum(threads > 0 ? threads : 4);
+
+    // BUG-061: map AppError subtypes thrown out of handlers to correct HTTP
+    // status codes instead of 500 (many controllers do not catch NotFoundError
+    // / ValidationError / ConflictError explicitly).
+    app.setExceptionHandler([](const std::exception& e, const drogon::HttpRequestPtr& /*req*/,
+                               std::function<void(const drogon::HttpResponsePtr&)>&& cb) {
+        int code = 500;
+        if (dynamic_cast<const NotFoundError*>(&e))
+            code = 404;
+        else if (dynamic_cast<const ValidationError*>(&e))
+            code = 422;
+        else if (dynamic_cast<const ConflictError*>(&e))
+            code = 409;
+        else if (dynamic_cast<const ForbiddenError*>(&e))
+            code = 403;
+        else if (dynamic_cast<const AuthError*>(&e))
+            code = 401;
+        else if (dynamic_cast<const ServiceUnavailableError*>(&e))
+            code = 503;
+        Json::Value err;
+        err["error"] = (code == 500) ? std::string{"internal server error"} : std::string{e.what()};
+        if (code == 500)
+            spdlog::error("unhandled exception: {}", e.what());
+        auto resp = drogon::HttpResponse::newHttpJsonResponse(err);
+        resp->setStatusCode(static_cast<drogon::HttpStatusCode>(code));
+        cb(resp);
+    });
 
     app.registerController(std::make_shared<HealthController>());
     app.registerController(std::make_shared<AuthController>(auth_svc, secure_cookies, settings.trusted_proxies));
