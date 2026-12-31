@@ -1,4 +1,5 @@
 #include "rest_api/controllers/TemplatesController.h"
+#include "rest_api/HttpErrors.h"
 #include "rest_api/AccessControl.h"
 #include "util/Errors.h"
 #include <drogon/HttpResponse.h>
@@ -82,6 +83,7 @@ void TemplatesController::create(const drogon::HttpRequestPtr& req, std::functio
 
 void TemplatesController::get(const drogon::HttpRequestPtr& /*req*/, std::function<void(const drogon::HttpResponsePtr&)>&& cb, std::string id)
 {
+    if (invalid_uuid(id, std::function<void(const drogon::HttpResponsePtr&)>(cb))) return;
     try {
         auto t = svc_.get(id);
         cb(drogon::HttpResponse::newHttpJsonResponse(template_to_json(t)));
@@ -97,6 +99,7 @@ void TemplatesController::get(const drogon::HttpRequestPtr& /*req*/, std::functi
 
 void TemplatesController::update(const drogon::HttpRequestPtr& req, std::function<void(const drogon::HttpResponsePtr&)>&& cb, std::string id)
 {
+    if (invalid_uuid(id, std::function<void(const drogon::HttpResponsePtr&)>(cb))) return;
     // SRV-007: RBAC — mutations require "admin", "operator".
     if (forbidden(req, std::move(cb), {"admin", "operator"}))
         return;
@@ -123,6 +126,7 @@ void TemplatesController::update(const drogon::HttpRequestPtr& req, std::functio
 
 void TemplatesController::remove(const drogon::HttpRequestPtr& req, std::function<void(const drogon::HttpResponsePtr&)>&& cb, std::string id)
 {
+    if (invalid_uuid(id, std::function<void(const drogon::HttpResponsePtr&)>(cb))) return;
     // SRV-007: RBAC — mutations require "admin", "operator".
     if (forbidden(req, std::move(cb), {"admin", "operator"}))
         return;
@@ -136,6 +140,7 @@ void TemplatesController::remove(const drogon::HttpRequestPtr& req, std::functio
 
 void TemplatesController::archive(const drogon::HttpRequestPtr& req, std::function<void(const drogon::HttpResponsePtr&)>&& cb, std::string id)
 {
+    if (invalid_uuid(id, std::function<void(const drogon::HttpResponsePtr&)>(cb))) return;
     // SRV-007: RBAC — mutations require "admin", "operator".
     if (forbidden(req, std::move(cb), {"admin", "operator"}))
         return;
@@ -149,6 +154,7 @@ void TemplatesController::archive(const drogon::HttpRequestPtr& req, std::functi
 
 void TemplatesController::instantiate(const drogon::HttpRequestPtr& req, std::function<void(const drogon::HttpResponsePtr&)>&& cb, std::string id)
 {
+    if (invalid_uuid(id, std::function<void(const drogon::HttpResponsePtr&)>(cb))) return;
     // SRV-007: RBAC — mutations require "admin", "operator".
     if (forbidden(req, std::move(cb), {"admin", "operator"}))
         return;

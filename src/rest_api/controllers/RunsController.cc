@@ -1,4 +1,5 @@
 #include "rest_api/controllers/RunsController.h"
+#include "rest_api/HttpErrors.h"
 #include "rest_api/AccessControl.h"
 #include "services/ConfigService.h"
 #include "repositories/ResultRepository.h"
@@ -248,6 +249,7 @@ void RunsController::create(const drogon::HttpRequestPtr& req, std::function<voi
 
 void RunsController::get(const drogon::HttpRequestPtr& /*req*/, std::function<void(const drogon::HttpResponsePtr&)>&& cb, std::string id)
 {
+    if (invalid_uuid(id, std::function<void(const drogon::HttpResponsePtr&)>(cb))) return;
     try {
         auto run = svc_.get_run(id);
         cb(drogon::HttpResponse::newHttpJsonResponse(run_to_json(run)));
@@ -263,6 +265,7 @@ void RunsController::get(const drogon::HttpRequestPtr& /*req*/, std::function<vo
 
 void RunsController::cancel(const drogon::HttpRequestPtr& req, std::function<void(const drogon::HttpResponsePtr&)>&& cb, std::string id)
 {
+    if (invalid_uuid(id, std::function<void(const drogon::HttpResponsePtr&)>(cb))) return;
     // SRV-007: viewer role is read-only — mutations require operator or higher.
     if (forbidden(req, std::move(cb), {"admin", "operator"}))
         return;
@@ -276,6 +279,7 @@ void RunsController::cancel(const drogon::HttpRequestPtr& req, std::function<voi
 
 void RunsController::pause(const drogon::HttpRequestPtr& req, std::function<void(const drogon::HttpResponsePtr&)>&& cb, std::string id)
 {
+    if (invalid_uuid(id, std::function<void(const drogon::HttpResponsePtr&)>(cb))) return;
     /* SRV-007: viewer role is read-only — mutations require operator or higher. */
     if (forbidden(req, std::move(cb), {"admin", "operator"}))
         return;
@@ -288,6 +292,7 @@ void RunsController::pause(const drogon::HttpRequestPtr& req, std::function<void
 
 void RunsController::resume(const drogon::HttpRequestPtr& req, std::function<void(const drogon::HttpResponsePtr&)>&& cb, std::string id)
 {
+    if (invalid_uuid(id, std::function<void(const drogon::HttpResponsePtr&)>(cb))) return;
     /* SRV-007: viewer role is read-only — mutations require operator or higher. */
     if (forbidden(req, std::move(cb), {"admin", "operator"}))
         return;
@@ -300,6 +305,7 @@ void RunsController::resume(const drogon::HttpRequestPtr& req, std::function<voi
 
 void RunsController::results(const drogon::HttpRequestPtr& req, std::function<void(const drogon::HttpResponsePtr&)>&& cb, std::string id)
 {
+    if (invalid_uuid(id, std::function<void(const drogon::HttpResponsePtr&)>(cb))) return;
     ResultFilter f;
     f.run_id = id;
     f.top_level_only = true; // subtests fetched separately via /subtests endpoint.
@@ -364,6 +370,7 @@ struct RunSseCtx
 
 void RunsController::events(const drogon::HttpRequestPtr& /*req*/, std::function<void(const drogon::HttpResponsePtr&)>&& cb, std::string id)
 {
+    if (invalid_uuid(id, std::function<void(const drogon::HttpResponsePtr&)>(cb))) return;
     // Emit initial run-state event.
     try {
         (void)svc_.get_run(id);
@@ -432,6 +439,7 @@ void RunsController::events(const drogon::HttpRequestPtr& /*req*/, std::function
 
 void RunsController::remove(const drogon::HttpRequestPtr& req, std::function<void(const drogon::HttpResponsePtr&)>&& cb, std::string id)
 {
+    if (invalid_uuid(id, std::function<void(const drogon::HttpResponsePtr&)>(cb))) return;
     /* SRV-007: viewer role is read-only — mutations require operator or higher. */
     if (forbidden(req, std::move(cb), {"admin", "operator"}))
         return;
@@ -453,6 +461,7 @@ void RunsController::remove(const drogon::HttpRequestPtr& req, std::function<voi
 
 void RunsController::baseline(const drogon::HttpRequestPtr& req, std::function<void(const drogon::HttpResponsePtr&)>&& cb, std::string id)
 {
+    if (invalid_uuid(id, std::function<void(const drogon::HttpResponsePtr&)>(cb))) return;
     /* SRV-007: viewer role is read-only — mutations require operator or higher. */
     if (forbidden(req, std::move(cb), {"admin", "operator"}))
         return;
@@ -474,6 +483,7 @@ void RunsController::baseline(const drogon::HttpRequestPtr& req, std::function<v
 
 void RunsController::rerun(const drogon::HttpRequestPtr& req, std::function<void(const drogon::HttpResponsePtr&)>&& cb, std::string id)
 {
+    if (invalid_uuid(id, std::function<void(const drogon::HttpResponsePtr&)>(cb))) return;
     /* SRV-007: viewer role is read-only — mutations require operator or higher. */
     if (forbidden(req, std::move(cb), {"admin", "operator"}))
         return;
@@ -495,6 +505,7 @@ void RunsController::rerun(const drogon::HttpRequestPtr& req, std::function<void
 
 void RunsController::export_run(const drogon::HttpRequestPtr& req, std::function<void(const drogon::HttpResponsePtr&)>&& cb, std::string id)
 {
+    if (invalid_uuid(id, std::function<void(const drogon::HttpResponsePtr&)>(cb))) return;
     std::string fmt = req->getParameter("format");
     if (fmt.empty())
         fmt = "json";
@@ -537,6 +548,7 @@ void RunsController::export_run(const drogon::HttpRequestPtr& req, std::function
 
 void RunsController::report(const drogon::HttpRequestPtr& req, std::function<void(const drogon::HttpResponsePtr&)>&& cb, std::string id)
 {
+    if (invalid_uuid(id, std::function<void(const drogon::HttpResponsePtr&)>(cb))) return;
     std::string fmt = req->getParameter("format");
     if (fmt.empty())
         fmt = "html";

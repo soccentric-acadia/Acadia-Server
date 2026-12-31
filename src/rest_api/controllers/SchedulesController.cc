@@ -1,4 +1,5 @@
 #include "rest_api/controllers/SchedulesController.h"
+#include "rest_api/HttpErrors.h"
 #include "rest_api/AccessControl.h"
 #include "util/Errors.h"
 #include <drogon/HttpResponse.h>
@@ -61,6 +62,7 @@ void SchedulesController::create(const drogon::HttpRequestPtr& req, std::functio
 
 void SchedulesController::get(const drogon::HttpRequestPtr& /*req*/, std::function<void(const drogon::HttpResponsePtr&)>&& cb, std::string id)
 {
+    if (invalid_uuid(id, std::function<void(const drogon::HttpResponsePtr&)>(cb))) return;
     try {
         auto s = svc_.get(id);
         cb(drogon::HttpResponse::newHttpJsonResponse(schedule_to_json(s)));
@@ -76,6 +78,7 @@ void SchedulesController::get(const drogon::HttpRequestPtr& /*req*/, std::functi
 
 void SchedulesController::update(const drogon::HttpRequestPtr& req, std::function<void(const drogon::HttpResponsePtr&)>&& cb, std::string id)
 {
+    if (invalid_uuid(id, std::function<void(const drogon::HttpResponsePtr&)>(cb))) return;
     // SRV-007: RBAC — mutations require "admin", "operator".
     if (forbidden(req, std::move(cb), {"admin", "operator"}))
         return;
@@ -99,6 +102,7 @@ void SchedulesController::update(const drogon::HttpRequestPtr& req, std::functio
 
 void SchedulesController::remove(const drogon::HttpRequestPtr& req, std::function<void(const drogon::HttpResponsePtr&)>&& cb, std::string id)
 {
+    if (invalid_uuid(id, std::function<void(const drogon::HttpResponsePtr&)>(cb))) return;
     // SRV-007: RBAC — mutations require "admin", "operator".
     if (forbidden(req, std::move(cb), {"admin", "operator"}))
         return;
@@ -112,6 +116,7 @@ void SchedulesController::remove(const drogon::HttpRequestPtr& req, std::functio
 
 void SchedulesController::disable(const drogon::HttpRequestPtr& req, std::function<void(const drogon::HttpResponsePtr&)>&& cb, std::string id)
 {
+    if (invalid_uuid(id, std::function<void(const drogon::HttpResponsePtr&)>(cb))) return;
     // SRV-007: RBAC — mutations require "admin", "operator".
     if (forbidden(req, std::move(cb), {"admin", "operator"}))
         return;
@@ -125,6 +130,7 @@ void SchedulesController::disable(const drogon::HttpRequestPtr& req, std::functi
 
 void SchedulesController::enable(const drogon::HttpRequestPtr& req, std::function<void(const drogon::HttpResponsePtr&)>&& cb, std::string id)
 {
+    if (invalid_uuid(id, std::function<void(const drogon::HttpResponsePtr&)>(cb))) return;
     // SRV-007: RBAC — mutations require "admin", "operator".
     if (forbidden(req, std::move(cb), {"admin", "operator"}))
         return;

@@ -1,4 +1,5 @@
 #include "rest_api/controllers/OtaController.h"
+#include "rest_api/HttpErrors.h"
 #include "rest_api/AccessControl.h"
 #include "util/Errors.h"
 #include <drogon/HttpResponse.h>
@@ -76,6 +77,7 @@ void OtaController::list(const drogon::HttpRequestPtr& /*req*/, std::function<vo
 
 void OtaController::get(const drogon::HttpRequestPtr& /*req*/, std::function<void(const drogon::HttpResponsePtr&)>&& cb, std::string id)
 {
+    if (invalid_uuid(id, std::function<void(const drogon::HttpResponsePtr&)>(cb))) return;
     try {
         cb(drogon::HttpResponse::newHttpJsonResponse(ota_to_json(svc_.get(id))));
     }
@@ -187,6 +189,7 @@ void OtaController::upload(const drogon::HttpRequestPtr& req, std::function<void
 
 void OtaController::trigger(const drogon::HttpRequestPtr& req, std::function<void(const drogon::HttpResponsePtr&)>&& cb, std::string id)
 {
+    if (invalid_uuid(id, std::function<void(const drogon::HttpResponsePtr&)>(cb))) return;
     // SRV-007: role gate.
     if (denied(req, std::move(cb)))
         return;
@@ -207,6 +210,7 @@ void OtaController::trigger(const drogon::HttpRequestPtr& req, std::function<voi
 
 void OtaController::rollback(const drogon::HttpRequestPtr& req, std::function<void(const drogon::HttpResponsePtr&)>&& cb, std::string id)
 {
+    if (invalid_uuid(id, std::function<void(const drogon::HttpResponsePtr&)>(cb))) return;
     // SRV-007: role gate.
     if (denied(req, std::move(cb)))
         return;

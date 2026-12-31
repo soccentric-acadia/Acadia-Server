@@ -4,6 +4,7 @@
 // return real stored data. Evaluation of thresholds happens in RunService.
 
 #include "rest_api/controllers/AlertsController.h"
+#include "rest_api/HttpErrors.h"
 #include "rest_api/AccessControl.h"
 #include "db/DbClient.h"
 #include <drogon/HttpResponse.h>
@@ -174,6 +175,7 @@ void AlertsController::create(const drogon::HttpRequestPtr& req, std::function<v
 
 void AlertsController::get(const drogon::HttpRequestPtr& /*req*/, std::function<void(const drogon::HttpResponsePtr&)>&& cb, std::string id)
 {
+    if (invalid_uuid(id, std::function<void(const drogon::HttpResponsePtr&)>(cb))) return;
     auto rule = load_rule(id);
     if (!rule) {
         Json::Value err;
@@ -188,6 +190,7 @@ void AlertsController::get(const drogon::HttpRequestPtr& /*req*/, std::function<
 
 void AlertsController::update(const drogon::HttpRequestPtr& req, std::function<void(const drogon::HttpResponsePtr&)>&& cb, std::string id)
 {
+    if (invalid_uuid(id, std::function<void(const drogon::HttpResponsePtr&)>(cb))) return;
     // SRV-007: RBAC — mutations require "admin", "operator".
     if (forbidden(req, std::move(cb), {"admin", "operator"}))
         return;
@@ -290,6 +293,7 @@ void AlertsController::update(const drogon::HttpRequestPtr& req, std::function<v
 
 void AlertsController::remove(const drogon::HttpRequestPtr& req, std::function<void(const drogon::HttpResponsePtr&)>&& cb, std::string id)
 {
+    if (invalid_uuid(id, std::function<void(const drogon::HttpResponsePtr&)>(cb))) return;
     // SRV-007: RBAC — mutations require "admin", "operator".
     if (forbidden(req, std::move(cb), {"admin", "operator"}))
         return;

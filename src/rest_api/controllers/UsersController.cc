@@ -1,4 +1,5 @@
 #include "rest_api/controllers/UsersController.h"
+#include "rest_api/HttpErrors.h"
 #include "rest_api/AccessControl.h"
 #include "util/Errors.h"
 #include <drogon/HttpResponse.h>
@@ -82,6 +83,7 @@ void UsersController::create(const drogon::HttpRequestPtr& req, std::function<vo
 
 void UsersController::set_role(const drogon::HttpRequestPtr& req, std::function<void(const drogon::HttpResponsePtr&)>&& cb, std::string id)
 {
+    if (invalid_uuid(id, std::function<void(const drogon::HttpResponsePtr&)>(cb))) return;
     if (!has_role(req, {"admin"})) {
         Json::Value err;
         err["error"] = "Forbidden: admin role required";
@@ -110,6 +112,7 @@ void UsersController::set_role(const drogon::HttpRequestPtr& req, std::function<
 
 void UsersController::remove(const drogon::HttpRequestPtr& req, std::function<void(const drogon::HttpResponsePtr&)>&& cb, std::string id)
 {
+    if (invalid_uuid(id, std::function<void(const drogon::HttpResponsePtr&)>(cb))) return;
     if (!has_role(req, {"admin"})) {
         Json::Value err;
         err["error"] = "Forbidden: admin role required";

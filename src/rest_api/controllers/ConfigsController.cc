@@ -1,4 +1,5 @@
 #include "rest_api/controllers/ConfigsController.h"
+#include "rest_api/HttpErrors.h"
 #include "rest_api/AccessControl.h"
 #include "util/Errors.h"
 #include <drogon/HttpResponse.h>
@@ -58,6 +59,7 @@ void ConfigsController::create(const drogon::HttpRequestPtr& req, std::function<
 
 void ConfigsController::get(const drogon::HttpRequestPtr& /*req*/, std::function<void(const drogon::HttpResponsePtr&)>&& cb, std::string id)
 {
+    if (invalid_uuid(id, std::function<void(const drogon::HttpResponsePtr&)>(cb))) return;
     try {
         auto c = svc_.get(id);
         cb(drogon::HttpResponse::newHttpJsonResponse(cfg_to_json(c)));
@@ -73,6 +75,7 @@ void ConfigsController::get(const drogon::HttpRequestPtr& /*req*/, std::function
 
 void ConfigsController::update(const drogon::HttpRequestPtr& req, std::function<void(const drogon::HttpResponsePtr&)>&& cb, std::string id)
 {
+    if (invalid_uuid(id, std::function<void(const drogon::HttpResponsePtr&)>(cb))) return;
     // SRV-007: RBAC — mutations require "admin", "operator".
     if (forbidden(req, std::move(cb), {"admin", "operator"}))
         return;
@@ -94,6 +97,7 @@ void ConfigsController::update(const drogon::HttpRequestPtr& req, std::function<
 
 void ConfigsController::remove(const drogon::HttpRequestPtr& req, std::function<void(const drogon::HttpResponsePtr&)>&& cb, std::string id)
 {
+    if (invalid_uuid(id, std::function<void(const drogon::HttpResponsePtr&)>(cb))) return;
     // SRV-007: RBAC — mutations require "admin", "operator".
     if (forbidden(req, std::move(cb), {"admin", "operator"}))
         return;
@@ -107,6 +111,7 @@ void ConfigsController::remove(const drogon::HttpRequestPtr& req, std::function<
 
 void ConfigsController::archive(const drogon::HttpRequestPtr& req, std::function<void(const drogon::HttpResponsePtr&)>&& cb, std::string id)
 {
+    if (invalid_uuid(id, std::function<void(const drogon::HttpResponsePtr&)>(cb))) return;
     // SRV-007: RBAC — mutations require "admin", "operator".
     if (forbidden(req, std::move(cb), {"admin", "operator"}))
         return;

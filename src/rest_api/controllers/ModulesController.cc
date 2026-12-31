@@ -1,4 +1,5 @@
 #include "rest_api/controllers/ModulesController.h"
+#include "rest_api/HttpErrors.h"
 #include "util/Errors.h"
 #include <drogon/HttpResponse.h>
 #include <json/json.h>
@@ -37,6 +38,7 @@ void ModulesController::list(const drogon::HttpRequestPtr& /*req*/, std::functio
 
 void ModulesController::get(const drogon::HttpRequestPtr& /*req*/, std::function<void(const drogon::HttpResponsePtr&)>&& cb, std::string id)
 {
+    if (invalid_uuid(id, std::function<void(const drogon::HttpResponsePtr&)>(cb))) return;
     auto m = svc_.get(id);
     if (!m) {
         Json::Value err;
