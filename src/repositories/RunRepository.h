@@ -33,6 +33,7 @@ struct RunFilter
     std::string tag;
     std::string from_ts;
     std::string to_ts;
+    std::string ended_before; // BUG-044: filter on ended_at < this timestamp
     std::string search;
     int limit = 50;
     int offset = 0;

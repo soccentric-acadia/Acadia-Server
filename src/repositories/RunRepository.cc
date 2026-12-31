@@ -97,6 +97,10 @@ std::vector<Run> RunRepository::list(const RunFilter& f)
         sql << " AND started_at <= $" << p++;
         params.push_back(f.to_ts);
     }
+    if (!f.ended_before.empty()) {
+        sql << " AND ended_at IS NOT NULL AND ended_at < $" << p++;
+        params.push_back(f.ended_before);
+    }
     if (!f.search.empty()) {
         sql << " AND (name ILIKE $" << p << " OR description ILIKE $" << p << ")";
         params.push_back("%" + f.search + "%");
@@ -124,6 +128,8 @@ std::vector<Run> RunRepository::list(const RunFilter& f)
             return db->execSqlSync(sql.str(), params[0].c_str(), params[1].c_str(), params[2].c_str(), params[3].c_str());
         case 5:
             return db->execSqlSync(sql.str(), params[0].c_str(), params[1].c_str(), params[2].c_str(), params[3].c_str(), params[4].c_str());
+        case 6:
+            return db->execSqlSync(sql.str(), params[0].c_str(), params[1].c_str(), params[2].c_str(), params[3].c_str(), params[4].c_str(), params[5].c_str());
         default:
             throw std::runtime_error("RunRepository::list: too many filter parameters");
         }

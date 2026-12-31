@@ -1,5 +1,7 @@
 #include "orchestration/RetentionScheduler.h"
 #include "repositories/RunRepository.h"
+#include "db/DbClient.h"
+#include <drogon/orm/DbClient.h>
 
 #include <spdlog/spdlog.h>
 
@@ -52,7 +54,23 @@ void RetentionScheduler::run_loop()
 
 void RetentionScheduler::sweep()
 {
+    // BUG-043: read retention_days from app_settings (set via the settings API);
+    // fall back to the constructor default if the row is missing.
     int days = max_age_days_;
+    int max_results = 0;
+    try {
+        auto db = db::get_db_client();
+        auto rows = db->execSqlSync("SELECT key, value FROM app_settings WHERE key IN ('retention_days','max_run_results')");
+        for (const auto& r : rows) {
+            std::string k = r["key"].as<std::string>();
+            std::string v = r["value"].as<std::string>();
+            try {
+                if (k == "retention_days") days = std::stoi(v);
+                else if (k == "max_run_results") max_results = std::stoi(v);
+            } catch (...) {}
+        }
+    } catch (const std::exception&) {
+    }
     if (days <= 0)
         return; // retention disabled
 
@@ -64,17 +82,16 @@ void RetentionScheduler::sweep()
     oss << std::put_time(std::gmtime(&cutoff_t), "%Y-%m-%dT%H:%M:%SZ");
     std::string cutoff_str = oss.str();
 
-    // List all finished runs ended before the cutoff (non-baseline only).
-    RunFilter f;
-    f.to_ts = cutoff_str;
-    f.limit = 200; // process in batches
-    f.offset = 0;
-
+    // BUG-044: select by ended_at and always fetch from offset 0 (deleting
+    // rows shifts pages, so an incrementing offset would skip runs).
     int deleted = 0;
     while (true) {
+        RunFilter f;
+        f.ended_before = cutoff_str;
+        f.limit = 200;
+        f.offset = 0;
         auto runs = run_svc_.list_runs(f);
-        if (runs.empty())
-            break;
+        bool progressed = false;
         for (const auto& r : runs) {
             if (r.baseline_flag)
                 continue; // never delete baselines
@@ -84,14 +101,28 @@ void RetentionScheduler::sweep()
             try {
                 run_svc_.delete_run(r.id, "system");
                 ++deleted;
+                progressed = true;
             }
             catch (const std::exception& ex) {
                 spdlog::warn("RetentionScheduler: failed to delete run {}: {}", r.id, ex.what());
             }
         }
-        if (static_cast<int>(runs.size()) < f.limit)
+        if (!progressed || runs.empty())
             break;
-        f.offset += f.limit;
+    }
+
+    // BUG-043: max_run_results — cap total kept runs (keep newest); 0 = unlimited.
+    if (max_results > 0) {
+        RunFilter all;
+        all.limit = 1000000;
+        all.offset = 0;
+        auto runs = run_svc_.list_runs(all);
+        if (static_cast<int>(runs.size()) > max_results) {
+            for (size_t i = max_results; i < runs.size(); ++i) {
+                if (runs[i].baseline_flag) continue;
+                try { run_svc_.delete_run(runs[i].id, "system"); ++deleted; } catch (...) {}
+            }
+        }
     }
 
     if (deleted > 0) {
