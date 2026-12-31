@@ -175,8 +175,10 @@ std::string cron_next_occurrence(const std::string& expression, const std::strin
         return {};
     if (!parse_field(fields[3], 1, 12, month_set))
         return {};
-    if (!parse_field(fields[4], 0, 6, dow_set))
+    // BUG-100: accept 7 as Sunday (common cron convention) in addition to 0-6.
+    if (!parse_field(fields[4], 0, 7, dow_set))
         return {};
+    if (dow_set.count(7)) { dow_set.erase(7); dow_set.insert(0); }
 
     const bool dom_star = (dom_set.size() == 31);
     const bool dow_star = (dow_set.size() == 7);

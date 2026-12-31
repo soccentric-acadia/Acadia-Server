@@ -115,7 +115,7 @@ void HealthController::openapi(const drogon::HttpRequestPtr& /*req*/, std::funct
                              "put":    { "summary": "Update template", "operationId": "updateTemplate", "responses": { "200": { "description": "Updated" } } },
                              "delete": { "summary": "Delete template", "operationId": "deleteTemplate", "responses": { "204": { "description": "Deleted" } } } },
     "/templates/{id}/archive":     { "post": { "summary": "Archive template", "operationId": "archiveTemplate", "responses": { "200": { "description": "Archived" } } } },
-    "/templates/{id}/instantiate": { "post": { "summary": "Instantiate template into config", "operationId": "instantiateTemplate", "responses": { "201": { "description": "Config created" } } } },
+    "/templates/{id}/instantiate": { "post": { "summary": "Instantiate template (draft config JSON)", "operationId": "instantiateTemplate", "responses": { "200": { "description": "Draft config returned" } } } },
     "/alerts":             { "get":  { "summary": "List alert rules", "operationId": "listAlerts", "responses": { "200": { "description": "Alert rules" } } },
                              "post": { "summary": "Create alert rule", "operationId": "createAlert", "responses": { "201": { "description": "Created" } } } },
     "/alerts/{id}":        { "get":    { "summary": "Get alert rule", "operationId": "getAlert", "responses": { "200": { "description": "Alert rule" } } },

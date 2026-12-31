@@ -28,7 +28,7 @@ find_package(Protobuf   REQUIRED)   # uses FindProtobuf.cmake → protobuf::libp
 find_package(Drogon     CONFIG REQUIRED)
 find_package(spdlog     CONFIG REQUIRED)
 find_package(yaml-cpp   REQUIRED)
-find_package(GTest      REQUIRED)
+find_package(GTest      QUIET)
 find_package(OpenSSL    REQUIRED)
 
 # yaml-cpp target name differs between package versions
@@ -235,6 +235,9 @@ install(TARGETS acadia-server DESTINATION bin)
 option(BUILD_TESTS "Build unit and integration tests" ON)
 if(NOT BUILD_TESTS)
   return()
+endif()
+if(NOT GTest_FOUND)
+  message(FATAL_ERROR "BUILD_TESTS=ON requires GTest")
 endif()
 
 # ── Unit tests ────────────────────────────────────────────────────────────────

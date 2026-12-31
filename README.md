@@ -14,7 +14,7 @@ Acadia-Client connects to it over gRPC and Acadia-Dashboard calls its REST API. 
 
 See [Getting started](docs/getting-started.md).
 
-More detail: [overview](docs/overview.md).
+More detail: [overview](docs/overview.md). Security configuration: [security](docs/security.md).
 
 ## License
 

@@ -17,6 +17,7 @@
 #include "rest_api/controllers/UsersController.h"
 #include "rest_api/filters/AuthFilter.h"
 #include "services/CompareService.h"
+#include "rest_api/HttpErrors.h"
 #include "util/Errors.h"
 
 #include <cstdlib>
@@ -44,9 +45,21 @@ void configure_drogon_app(const Settings& settings, AuthService& auth_svc, RunSe
     auto& app = drogon::app();
 
     const auto& http = settings.network.http_listen;
-    auto colon = http.rfind(':');
-    std::string host = (colon != std::string::npos) ? http.substr(0, colon) : "0.0.0.0";
-    int port = (colon != std::string::npos) ? std::stoi(http.substr(colon + 1)) : 8080;
+    std::string host = "0.0.0.0";
+    int port = 8080;
+    // BUG-119: handle bracketed IPv6 ([::]:8080) and IPv4/host:port.
+    if (!http.empty() && http.front() == '[') {
+        auto close = http.find(']');
+        if (close != std::string::npos) {
+            host = http.substr(1, close - 1);
+            auto colon = http.find(':', close);
+            if (colon != std::string::npos) port = parse_int_param(http.substr(colon + 1), 8080, 1, 65535);
+        }
+    } else {
+        auto colon = http.rfind(':');
+        host = (colon != std::string::npos) ? http.substr(0, colon) : "0.0.0.0";
+        port = (colon != std::string::npos) ? parse_int_param(http.substr(colon + 1), 8080, 1, 65535) : 8080;
+    }
     if (settings.network.tls_enabled()) {
         // SEC-013: serve HTTP over TLS when a cert/key is configured.
         app.addListener(host, port, true, settings.network.tls_cert_path, settings.network.tls_key_path);

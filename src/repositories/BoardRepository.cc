@@ -54,7 +54,7 @@ std::optional<BoardRecord> BoardRepository::get(const std::string& id) const
 {
     auto db = db::get_db_client();
     try {
-        auto rows = db->execSqlSync("SELECT id, client_version, first_seen_at, last_seen_at, overall_state, "
+        auto rows = db->execSqlSync("SELECT id, client_version, first_seen_at::TEXT, last_seen_at::TEXT, overall_state, "
                                     "       last_spool_bytes, last_spool_cap, last_spool_pressure, "
                                     "       active_run_id, active_run_state, last_active_seq "
                                     "FROM boards WHERE id=$1",
@@ -65,8 +65,8 @@ std::optional<BoardRecord> BoardRepository::get(const std::string& id) const
         BoardRecord b;
         b.id = r["id"].as<std::string>();
         b.client_version = r["client_version"].as<std::string>();
-        b.first_seen_at = r["first_seen_at"].as<std::string>();
-        b.last_seen_at = r["last_seen_at"].as<std::string>();
+        b.first_seen_at = r["first_seen_at"].isNull() ? "" : r["first_seen_at"].as<std::string>();
+        b.last_seen_at = r["last_seen_at"].isNull() ? "" : r["last_seen_at"].as<std::string>();
         b.overall_state = r["overall_state"].as<int>();
         b.last_spool_bytes = r["last_spool_bytes"].as<int64_t>();
         b.last_spool_cap = r["last_spool_cap"].as<int64_t>();
@@ -105,7 +105,7 @@ std::vector<BoardRecord> BoardRepository::list() const
     auto db = db::get_db_client();
     std::vector<BoardRecord> out;
     try {
-        auto rows = db->execSqlSync("SELECT id, client_version, first_seen_at, last_seen_at, overall_state, "
+        auto rows = db->execSqlSync("SELECT id, client_version, first_seen_at::TEXT, last_seen_at::TEXT, overall_state, "
                                     "       last_spool_bytes, last_spool_cap, last_spool_pressure, "
                                     "       active_run_id, active_run_state, last_active_seq "
                                     "FROM boards ORDER BY last_seen_at DESC");
@@ -113,8 +113,8 @@ std::vector<BoardRecord> BoardRepository::list() const
             BoardRecord b;
             b.id = r["id"].as<std::string>();
             b.client_version = r["client_version"].as<std::string>();
-            b.first_seen_at = r["first_seen_at"].as<std::string>();
-            b.last_seen_at = r["last_seen_at"].as<std::string>();
+            b.first_seen_at = r["first_seen_at"].isNull() ? "" : r["first_seen_at"].as<std::string>();
+            b.last_seen_at = r["last_seen_at"].isNull() ? "" : r["last_seen_at"].as<std::string>();
             b.overall_state = r["overall_state"].as<int>();
             b.last_spool_bytes = r["last_spool_bytes"].as<int64_t>();
             b.last_spool_cap = r["last_spool_cap"].as<int64_t>();
