@@ -86,6 +86,12 @@ class AuthService
     // Get user by id.
     std::optional<User> get_user(const std::string& user_id);
 
+    // SEC-024: admin user management.
+    std::vector<User> list_users();
+    User create_user(const std::string& username, const std::string& password, const std::string& role);
+    void set_user_role(const std::string& user_id, const std::string& role, const std::string& actor);
+    void delete_user(const std::string& user_id, const std::string& actor);
+
   private:
     struct IpWindow
     {

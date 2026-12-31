@@ -66,4 +66,28 @@ void UserRepository::update_password(const std::string& id, const std::string& n
                     new_hash.c_str(), id.c_str());
 }
 
+std::vector<User> UserRepository::list()
+{
+    auto db = db::get_db_client();
+    auto rows = db->execSqlSync("SELECT id, username, password_hash, role, created_at, updated_at"
+                                " FROM users ORDER BY created_at ASC");
+    std::vector<User> out;
+    for (const auto& r : rows)
+        out.push_back(User{r["id"].as<std::string>(), r["username"].as<std::string>(), r["password_hash"].as<std::string>(),
+                           r["role"].as<std::string>(), r["created_at"].as<std::string>(), r["updated_at"].as<std::string>()});
+    return out;
+}
+
+void UserRepository::update_role(const std::string& id, const std::string& role)
+{
+    auto db = db::get_db_client();
+    db->execSqlSync("UPDATE users SET role = $1, updated_at = NOW() WHERE id = $2::UUID", role.c_str(), id.c_str());
+}
+
+void UserRepository::remove(const std::string& id)
+{
+    auto db = db::get_db_client();
+    db->execSqlSync("DELETE FROM users WHERE id = $1::UUID", id.c_str());
+}
+
 } // namespace acadia

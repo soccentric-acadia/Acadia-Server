@@ -34,6 +34,11 @@ class UserRepository
 
     // Update password hash.
     void update_password(const std::string& id, const std::string& new_hash);
+
+    // SEC-024: admin user management.
+    std::vector<User> list();
+    void update_role(const std::string& id, const std::string& role);
+    void remove(const std::string& id);
 };
 
 } // namespace acadia

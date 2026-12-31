@@ -331,4 +331,49 @@ std::optional<User> AuthService::get_user(const std::string& user_id)
     return user_repo_.find_by_id(user_id);
 }
 
+static bool valid_role(const std::string& r)
+{
+    return r == "admin" || r == "operator" || r == "viewer";
+}
+
+std::vector<User> AuthService::list_users()
+{
+    return user_repo_.list();
+}
+
+User AuthService::create_user(const std::string& username, const std::string& password, const std::string& role)
+{
+    if (username.empty() || username.size() > 128)
+        throw AuthError("invalid username");
+    if (!valid_role(role))
+        throw AuthError("invalid role (admin/operator/viewer)");
+    if (!password_policy_ok(password))
+        throw AuthError("password too weak: need at least 12 chars with upper, lower and a digit");
+    util::Argon2Params p{cfg_.argon2_mem_kib, cfg_.argon2_iter, cfg_.argon2_parallel};
+    std::string hash = util::argon2id_hash(password, p);
+    auto u = user_repo_.create(username, hash, role);
+    audit_repo_.log(u.id, "user.created", "user", u.id, json_audit("role", role));
+    return u;
+}
+
+void AuthService::set_user_role(const std::string& user_id, const std::string& role, const std::string& actor)
+{
+    if (!valid_role(role))
+        throw AuthError("invalid role (admin/operator/viewer)");
+    auto u = user_repo_.find_by_id(user_id);
+    if (!u)
+        throw AuthError("user not found");
+    user_repo_.update_role(user_id, role);
+    audit_repo_.log(actor, "user.role_changed", "user", user_id, json_audit("role", role));
+}
+
+void AuthService::delete_user(const std::string& user_id, const std::string& actor)
+{
+    auto u = user_repo_.find_by_id(user_id);
+    if (!u)
+        throw AuthError("user not found");
+    user_repo_.remove(user_id);
+    audit_repo_.log(actor, "user.deleted", "user", user_id, "{}");
+}
+
 } // namespace acadia

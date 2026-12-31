@@ -13,6 +13,7 @@
 #include "rest_api/controllers/SettingsController.h"
 #include "rest_api/controllers/TargetsController.h"
 #include "rest_api/controllers/TemplatesController.h"
+#include "rest_api/controllers/UsersController.h"
 #include "rest_api/filters/AuthFilter.h"
 #include "services/CompareService.h"
 
@@ -86,6 +87,7 @@ void configure_drogon_app(const Settings& settings, AuthService& auth_svc, RunSe
     app.registerController(std::make_shared<AlertsController>());
     app.registerController(std::make_shared<BackupController>(auth_svc, settings.db, settings.backup.dir));
     app.registerController(std::make_shared<SettingsController>());
+    app.registerController(std::make_shared<UsersController>(auth_svc));
 
     if (!settings.cors_origins.empty()) {
         spdlog::info("CORS configured for: {}", settings.cors_origins);
