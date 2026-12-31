@@ -59,18 +59,17 @@ void OtaOrchestrator::process(const OtaUpgrade& u)
         return;
     }
 
-    acadia::stream::ServerMessage cmd;
-    auto* start = cmd.mutable_start_run();
-    start->set_run_id(u.id);
-    // Real transfer/hash/verify happens on the board; here we push the command
-    // and require the board to report back via the client stream (acknowledged
-    // in a later StateReport/result). Timeout + retry below bound the wait.
-    bool dispatched = registry_->SendControl(u.board_id, std::move(cmd));
-    if (!dispatched) {
-        ota_svc_.finalize(u.id, "failed", "failed to dispatch update to board");
-        return;
-    }
-    ota_svc_.update_progress(u.id, 50, "in_progress");
+    // BUG-003: the HAL client_service.proto ServerMessage has no dedicated OTA
+    // command (configure/start/pause/resume/stop/restart/ack only).  Sending
+    // `start_run` here made the client treat the OTA upgrade as a test run,
+    // which is wrong.  Until an OTA command message exists in the proto we
+    // must not fabricate one — fail the upgrade with a clear, actionable error
+    // instead of dispatching a misleading StartRun.
+    spdlog::error("OtaOrchestrator: cannot dispatch OTA for id={} — no OTA command message in "
+                  "client_service.proto (needs a dedicated OTA/UpdateArtifact ServerMessage)",
+                  u.id);
+    ota_svc_.finalize(u.id, "failed", "OTA dispatch unavailable: client_service.proto has no OTA command message");
+    return;
 
     // Wait up to a bounded window for the board to acknowledge (re-poll its
     // status via the OTA service, which the board's result frames update).
