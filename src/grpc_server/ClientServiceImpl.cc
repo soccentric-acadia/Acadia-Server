@@ -466,9 +466,15 @@ void ClientServiceImpl::handle_log_batch(const acadia::stream::LogBatch& batch, 
             if (board_repo_ && !sr.board_id().empty()) {
                 board_repo_->update_state(sr.board_id(), static_cast<int>(sr.overall_state()), static_cast<int64_t>(sr.spool_bytes()),
                                           static_cast<int64_t>(sr.spool_cap_bytes()), sr.spool_pressure(), util::utc_now_iso8601());
+                // BUG-054: persist ALL active runs, not just the first.
                 if (sr.active_runs_size() > 0) {
-                    const auto& ai = sr.active_runs(0);
-                    board_repo_->set_active_run(sr.board_id(), ai.run_id(), static_cast<int>(ai.state()), ai.last_batch_seq());
+                    board_repo_->clear_active_runs(sr.board_id());
+                    for (int i = 0; i < sr.active_runs_size(); ++i) {
+                        const auto& ai = sr.active_runs(i);
+                        board_repo_->upsert_active_run(sr.board_id(), ai.run_id(), static_cast<int>(ai.state()), ai.last_batch_seq());
+                    }
+                    const auto& ai0 = sr.active_runs(0);
+                    board_repo_->set_active_run(sr.board_id(), ai0.run_id(), static_cast<int>(ai0.state()), ai0.last_batch_seq());
                 }
             }
             break;

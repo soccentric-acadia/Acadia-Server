@@ -82,6 +82,24 @@ std::optional<BoardRecord> BoardRepository::get(const std::string& id) const
     }
 }
 
+void BoardRepository::upsert_active_run(const std::string& board_id, const std::string& run_id, int run_state, int64_t last_seq)
+{
+    auto db = db::get_db_client();
+    try {
+        db->execSqlSync("INSERT INTO board_active_runs (board_id, run_id, run_state, last_batch_seq, updated_at)"
+                        " VALUES ($1,$2,$3,$4,NOW())"
+                        " ON CONFLICT (board_id, run_id) DO UPDATE SET run_state=EXCLUDED.run_state, "
+                        " last_batch_seq=EXCLUDED.last_batch_seq, updated_at=NOW()",
+                        board_id, run_id, run_state, last_seq);
+    } catch (const std::exception&) {}
+}
+
+void BoardRepository::clear_active_runs(const std::string& board_id)
+{
+    auto db = db::get_db_client();
+    try { db->execSqlSync("DELETE FROM board_active_runs WHERE board_id=$1", board_id); } catch (const std::exception&) {}
+}
+
 std::vector<BoardRecord> BoardRepository::list() const
 {
     auto db = db::get_db_client();

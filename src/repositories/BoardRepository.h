@@ -35,6 +35,9 @@ class BoardRepository
     void set_active_run(const std::string& board_id, const std::string& run_id, int run_state, int64_t last_seq);
 
     std::optional<BoardRecord> get(const std::string& id) const;
+    // BUG-054: upsert an active run row for a board (multiple per board).
+    void upsert_active_run(const std::string& board_id, const std::string& run_id, int run_state, int64_t last_seq);
+    void clear_active_runs(const std::string& board_id);
     std::vector<BoardRecord> list() const; // BUG-037: list durable boards
 };
 
