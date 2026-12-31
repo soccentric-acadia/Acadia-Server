@@ -172,6 +172,7 @@ void RunDispatcher::dispatch_run(const acadia::Run& run)
     {
         std::lock_guard<std::mutex> lk(pending_mu_);
         run_board_[run.id] = board;
+        registry_.AssignRun(run.id, board); // BUG-005: track run ownership
         const auto& front = pending_modules_[run.id].front();
         first_module = front.module_id;
         first_tests = front.test_names;
@@ -238,12 +239,14 @@ void RunDispatcher::on_run_completed(const std::string& run_id, const std::strin
             pending_modules_.erase(it);
             run_board_.erase(run_id);
             run_mode_.erase(run_id);
+            registry_.ReleaseRun(run_id);
             return;
         }
         if (it->second.empty()) {
             pending_modules_.erase(it);
             run_board_.erase(run_id);
             run_mode_.erase(run_id);
+            registry_.ReleaseRun(run_id);
             return;
         }
         auto m = run_mode_.find(run_id);

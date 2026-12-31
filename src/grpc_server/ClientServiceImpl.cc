@@ -179,6 +179,8 @@ void ClientServiceImpl::handle_log_batch(const acadia::stream::LogBatch& batch)
     std::unordered_map<std::string, int64_t> last_batch_seq;
     std::unordered_set<std::string> seen_batches;
 
+    std::string board_id; // Task 85: known once Hello arrives; used to register for control dispatch.
+
     // DB writer thread: drains the queue and persists results, then acks the
     // batch once all its samples are durable.
     std::thread writer_thread{[&] {
@@ -195,6 +197,26 @@ void ClientServiceImpl::handle_log_batch(const acadia::stream::LogBatch& batch)
             // (checking `batch_seq <= last_batch_seq` per sample dropped every
             // sample after the first of each batch). A replayed batch — an
             // already-SEEN batch key — is ACKed but not re-ingested.
+            // BUG-005: reject results for runs owned by a DIFFERENT board.
+            if (registry_ && !board_id.empty()) {
+                std::string owner = registry_->RunOwner(work->run_id);
+                if (!owner.empty() && owner != board_id) {
+                    spdlog::warn("client_svc: board {} tried to inject results for run {} owned by {} — dropping",
+                                 board_id, work->run_id, owner);
+                    // Still decrement pending so we do not stall acks.
+                    bool ack_now = false;
+                    {
+                        std::lock_guard<std::mutex> lk(ack_mu);
+                        auto it = batch_pending.find(key);
+                        if (it != batch_pending.end() && --it->second <= 0) {
+                            batch_pending.erase(it);
+                            ack_now = true;
+                        }
+                    }
+                    (void)ack_now;
+                    continue;
+                }
+            }
             bool duplicate_batch = false;
             {
                 std::lock_guard<std::mutex> lk(seq_mu);
@@ -271,7 +293,6 @@ void ClientServiceImpl::handle_log_batch(const acadia::stream::LogBatch& batch)
     }};
 
     acadia::stream::ClientMessage msg;
-    std::string board_id; // Task 85: known once Hello arrives; used to register for control dispatch.
     while (!ctx->IsCancelled() && stream->Read(&msg)) {
         switch (msg.payload_case()) {
         case acadia::stream::ClientMessage::kHello: {

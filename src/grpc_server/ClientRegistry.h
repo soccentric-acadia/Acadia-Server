@@ -34,9 +34,16 @@ class ClientRegistry
     // for that board was connected and the write succeeded).
     bool SendControl(const std::string& board_id, acadia::stream::ServerMessage msg);
 
+    // BUG-005: run -> board ownership so a stream cannot inject results into a
+    // run it does not own.
+    void AssignRun(const std::string& run_id, const std::string& board_id);
+    std::string RunOwner(const std::string& run_id) const;
+    void ReleaseRun(const std::string& run_id);
+
   private:
     mutable std::mutex mu_;
     std::unordered_map<std::string, Stream*> streams_;
+    std::unordered_map<std::string, std::string> run_owner_;
 };
 
 } // namespace acadia::grpc
