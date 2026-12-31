@@ -185,6 +185,13 @@ std::optional<std::string> AuthService::validate_session(const std::string& toke
     return session_repo_.validate(token);
 }
 
+std::optional<SessionRepository::SessionUser> AuthService::validate_session_user(const std::string& token)
+{
+    if (token.empty())
+        return std::nullopt;
+    return session_repo_.validate_with_role(token);
+}
+
 void AuthService::delete_session(const std::string& token)
 {
     if (!token.empty())

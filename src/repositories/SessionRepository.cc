@@ -5,6 +5,7 @@
 #include <drogon/orm/DbClient.h>
 
 #include <ctime>
+#include <thread>
 
 namespace acadia
 {
@@ -40,6 +41,29 @@ std::optional<std::string> SessionRepository::validate(const std::string& token)
                     " WHERE token = $1 AND last_seen_at < NOW() - INTERVAL '60 seconds'",
                     token_hash.c_str());
     return user_id;
+}
+
+std::optional<SessionRepository::SessionUser> SessionRepository::validate_with_role(const std::string& token)
+{
+    auto db = db::get_db_client();
+    const std::string token_hash = util::sha256_hex(token);
+    auto rows = db->execSqlSync("SELECT s.user_id::TEXT AS user_id, u.role AS role "
+                                "FROM sessions s JOIN users u ON u.id = s.user_id "
+                                "WHERE s.token = $1 AND s.expires_at > NOW()",
+                                token_hash.c_str());
+    if (rows.empty())
+        return std::nullopt;
+    SessionUser out;
+    out.user_id = rows[0]["user_id"].as<std::string>();
+    out.role = rows[0]["role"].as<std::string>();
+    const std::string th = token_hash;
+    std::thread([th] {
+        try {
+            auto db2 = db::get_db_client();
+            db2->execSqlSync("UPDATE sessions SET last_seen_at = NOW() WHERE token = $1 AND last_seen_at < NOW() - INTERVAL '60 seconds'", th.c_str());
+        } catch (...) {}
+    }).detach();
+    return out;
 }
 
 void SessionRepository::delete_token(const std::string& token)

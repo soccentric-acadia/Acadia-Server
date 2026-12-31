@@ -39,6 +39,7 @@ class AuthService
     // Validate a persistent session token (DB-backed, SRV-015/016).
     // Returns user_id on success.
     std::optional<std::string> validate_session(const std::string& token);
+    std::optional<SessionRepository::SessionUser> validate_session_user(const std::string& token);
 
     // Delete a session token (logout).
     void delete_session(const std::string& token);

@@ -18,6 +18,8 @@ class SessionRepository
     // Look up a live session and refresh last_seen (debounced in SQL, SRV-014
     // pattern). Returns user_id, or nullopt when the token is unknown/expired.
     std::optional<std::string> validate(const std::string& token);
+    struct SessionUser { std::string user_id; std::string role; };
+    std::optional<SessionUser> validate_with_role(const std::string& token);
 
     // Delete one session.
     void delete_token(const std::string& token);

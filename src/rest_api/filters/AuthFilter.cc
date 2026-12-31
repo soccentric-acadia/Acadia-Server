@@ -77,10 +77,9 @@ void AuthFilter::doFilter(const drogon::HttpRequestPtr& req, drogon::FilterCallb
     // in-process Drogon session, then fall through to 401.
     if (auto sc = req->getCookie(AuthService::kSessionCookie); !sc.empty()) {
         try {
-            if (auto user_id = auth_svc_.validate_session(sc)) {
-                auto user = auth_svc_.get_user(*user_id);
-                req->getAttributes()->insert("user_id", *user_id);
-                req->getAttributes()->insert("role", user ? user->role : std::string{"viewer"});
+            if (auto su = auth_svc_.validate_session_user(sc)) {
+                req->getAttributes()->insert("user_id", su->user_id);
+                req->getAttributes()->insert("role", su->role.empty() ? std::string{"viewer"} : su->role);
                 nextCb();
                 return;
             }
