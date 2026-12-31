@@ -9,6 +9,33 @@
 namespace acadia::rest
 {
 
+// SEC-009: client-IP resolution that only trusts X-Forwarded-For when the
+// immediate peer matches a configured trusted-proxy entry (exact IP match).
+std::string AuthController::resolve_client_ip(const drogon::HttpRequestPtr& req) const
+{
+    const std::string peer = req->getPeerAddr().toIp();
+    bool trusted = false;
+    for (const auto& tp : trusted_proxies_) {
+        if (tp == peer) {
+            trusted = true;
+            break;
+        }
+    }
+    if (trusted) {
+        // X-Forwarded-For: client, proxy1, proxy2 — take the left-most (client).
+        std::string xff = req->getHeader("X-Forwarded-For");
+        if (!xff.empty()) {
+            auto comma = xff.find(',');
+            std::string client = (comma == std::string::npos) ? xff : xff.substr(0, comma);
+            client.erase(0, client.find_first_not_of(" \t"));
+            client.erase(client.find_last_not_of(" \t") + 1);
+            if (!client.empty())
+                return client;
+        }
+    }
+    return peer;
+}
+
 static Json::Value err_json(const std::string& msg)
 {
     Json::Value v;
@@ -26,7 +53,7 @@ void AuthController::login(const drogon::HttpRequestPtr& req, std::function<void
     auto username = (*body)["username"].asString();
     auto password = (*body)["password"].asString();
     try {
-        auto result = svc_.login(username, password, req->getPeerAddr().toIp());
+        auto result = svc_.login(username, password, resolve_client_ip(req));
         if (!result) {
             auto resp = drogon::HttpResponse::newHttpJsonResponse(err_json("invalid credentials"));
             resp->setStatusCode(drogon::k401Unauthorized);

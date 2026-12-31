@@ -89,6 +89,9 @@ struct Settings
     std::string registry_path = "../protos/registry/modules.yaml";
     std::string cors_origins = "http://localhost:3000";
     std::vector<std::string> cors_origin_list; // parsed from cors_origins
+    // SEC-009: comma-separated trusted reverse-proxy IPs/CIDRs allowed to set
+    // X-Forwarded-For for client-IP resolution. Empty = trust none (use peer).
+    std::vector<std::string> trusted_proxies;
 
     // Convenience helpers
     [[nodiscard]] bool smtp_enabled() const

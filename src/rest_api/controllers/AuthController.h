@@ -1,6 +1,8 @@
 #pragma once
 // rest_api/controllers/AuthController.h — login, logout, token management
 #include "services/AuthService.h"
+#include <string>
+#include <vector>
 #include <drogon/HttpController.h>
 
 namespace acadia::rest
@@ -11,7 +13,8 @@ class AuthController : public drogon::HttpController<AuthController, false>
   public:
     // cookie_secure (SRV-017): Secure flag on the session cookie when the
     // deployment serves HTTPS.
-    AuthController(AuthService& svc, bool cookie_secure = false) : svc_(svc), cookie_secure_(cookie_secure) {}
+    AuthController(AuthService& svc, bool cookie_secure = false, std::vector<std::string> trusted_proxies = {})
+        : svc_(svc), cookie_secure_(cookie_secure), trusted_proxies_(std::move(trusted_proxies)) {}
 
     METHOD_LIST_BEGIN
     // SRV-001: login is the only public auth route; every other auth
@@ -32,8 +35,13 @@ class AuthController : public drogon::HttpController<AuthController, false>
     void change_password(const drogon::HttpRequestPtr&, std::function<void(const drogon::HttpResponsePtr&)>&&);
 
   private:
+    // SEC-009: resolve the client IP, honouring X-Forwarded-For only when the
+    // immediate peer is a configured trusted proxy.
+    std::string resolve_client_ip(const drogon::HttpRequestPtr& req) const;
+
     AuthService& svc_;
     bool cookie_secure_ = false;
+    std::vector<std::string> trusted_proxies_;
 };
 
 } // namespace acadia::rest

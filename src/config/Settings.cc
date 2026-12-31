@@ -135,6 +135,7 @@ Settings load_settings()
     s.registry_path = env_str("ACADIA_REGISTRY_PATH", "../protos/registry/modules.yaml");
     s.cors_origins = env_str("ACADIA_CORS_ORIGINS", "http://localhost:3000");
     s.cors_origin_list = split_csv(s.cors_origins);
+    s.trusted_proxies = split_csv(env_str("ACADIA_TRUSTED_PROXIES", ""));
 
     return s;
 }
