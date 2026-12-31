@@ -1,5 +1,6 @@
 #include "rest_api/controllers/AuthController.h"
 #include "util/Errors.h"
+#include "rest_api/HttpErrors.h"
 #include <drogon/HttpResponse.h>
 #include <json/json.h>
 #include <spdlog/spdlog.h>
@@ -82,8 +83,16 @@ void AuthController::login(const drogon::HttpRequestPtr& req, std::function<void
         cb(json_resp);
     }
     catch (const AuthError& e) {
-        auto resp = drogon::HttpResponse::newHttpJsonResponse(err_json(e.what()));
-        resp->setStatusCode(drogon::k401Unauthorized);
+        // BUG-012: distinguish policy/validation errors (400) from wrong
+        // current password (401) and not-found (404).
+        std::string msg = e.what();
+        auto code = drogon::k400BadRequest;
+        if (msg.find("incorrect current password") != std::string::npos)
+            code = drogon::k401Unauthorized;
+        else if (msg.find("not found") != std::string::npos)
+            code = drogon::k404NotFound;
+        auto resp = drogon::HttpResponse::newHttpJsonResponse(err_json(msg));
+        resp->setStatusCode(code);
         cb(resp);
     }
 }
@@ -198,11 +207,22 @@ void AuthController::list_tokens(const drogon::HttpRequestPtr& req, std::functio
 
 void AuthController::revoke_token(const drogon::HttpRequestPtr& req, std::function<void(const drogon::HttpResponsePtr&)>&& cb, std::string id)
 {
+    if (invalid_uuid(id, std::function<void(const drogon::HttpResponsePtr&)>(cb))) return;
     std::string user_id = req->getAttributes()->get<std::string>("user_id");
-    svc_.revoke_token(id, user_id);
-    Json::Value resp;
-    resp["ok"] = true;
-    cb(drogon::HttpResponse::newHttpJsonResponse(resp));
+    try {
+        svc_.revoke_token(id, user_id);
+        Json::Value resp;
+        resp["ok"] = true;
+        cb(drogon::HttpResponse::newHttpJsonResponse(resp));
+    }
+    catch (const AuthError& e) {
+        // BUG-011: map ownership/not-found AuthError to 403/404 rather than 500.
+        std::string msg = e.what();
+        auto code = (msg.find("not found") != std::string::npos) ? drogon::k404NotFound : drogon::k403Forbidden;
+        auto resp = drogon::HttpResponse::newHttpJsonResponse(err_json(msg));
+        resp->setStatusCode(code);
+        cb(resp);
+    }
 }
 
 void AuthController::change_password(const drogon::HttpRequestPtr& req, std::function<void(const drogon::HttpResponsePtr&)>&& cb)
@@ -224,8 +244,16 @@ void AuthController::change_password(const drogon::HttpRequestPtr& req, std::fun
         cb(drogon::HttpResponse::newHttpJsonResponse(resp));
     }
     catch (const AuthError& e) {
-        auto resp = drogon::HttpResponse::newHttpJsonResponse(err_json(e.what()));
-        resp->setStatusCode(drogon::k401Unauthorized);
+        // BUG-012: distinguish policy/validation errors (400) from wrong
+        // current password (401) and not-found (404).
+        std::string msg = e.what();
+        auto code = drogon::k400BadRequest;
+        if (msg.find("incorrect current password") != std::string::npos)
+            code = drogon::k401Unauthorized;
+        else if (msg.find("not found") != std::string::npos)
+            code = drogon::k404NotFound;
+        auto resp = drogon::HttpResponse::newHttpJsonResponse(err_json(msg));
+        resp->setStatusCode(code);
         cb(resp);
     }
 }
