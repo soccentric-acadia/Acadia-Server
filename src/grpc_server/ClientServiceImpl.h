@@ -90,4 +90,8 @@ class ClientServiceImpl final : public acadia::stream::ClientService::Service
 // tests. Defined in ClientServiceImpl.cc.
 ::grpc::Status verify_stream_auth(const std::multimap<::grpc::string_ref, ::grpc::string_ref>& metadata, const std::string& expected_token);
 
+// IVV-021: map a terminal batch's RunState to the persisted run status
+// ("completed" | "failed" | "cancelled"). Exposed for unit testing.
+std::string terminal_run_status(acadia::stream::RunState state);
+
 } // namespace acadia::grpc

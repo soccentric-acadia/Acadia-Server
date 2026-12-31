@@ -5,6 +5,7 @@ Notable changes to this repository, newest first.
 ## Unreleased
 
 - Add the proprietary license notice, contributing guide, security policy and this changelog.
+- tests: unit coverage for terminal RunState → run status mapping (IVV-021, IVV-045)
 - ota: dispatch OtaUpdate with artifact URL + sha256, serve /api/v1/ota/{id}/artifact, ingest OtaStatus (IVV-020)
 - ingest: LogBatchAck sent from the log writer after durable persist (IVV-067)
 - rest(modules): expose ModuleInfo.modes; RunDispatcher reads nested config.test_names from Dashboard configs (IVV-005, IVV-031, IVV-026)

@@ -64,6 +64,19 @@ ClientServiceImpl::ClientServiceImpl(RunService& run_svc, LogService& log_svc, s
     return ::grpc::Status::OK;
 }
 
+// IVV-021: terminal batch RunState → run status.
+std::string terminal_run_status(acadia::stream::RunState state)
+{
+    switch (state) {
+    case acadia::stream::FAILED:
+        return "failed";
+    case acadia::stream::CANCELLED:
+        return "cancelled";
+    default:
+        return "completed";
+    }
+}
+
 // ── Handle a TestResultBatch ──────────────────────────────────────────────────
 
 void ClientServiceImpl::handle_result_batch(const acadia::stream::TestResultBatch& batch, BoundedQueue<IngestWork>& queue,
@@ -464,9 +477,7 @@ void ClientServiceImpl::handle_log_batch(const acadia::stream::LogBatch& batch, 
                     // otherwise completed. Never record a failed or aborted
                     // run as completed.
                     const auto state = static_cast<acadia::stream::RunState>(terminal_state);
-                    std::string final_status = "completed";
-                    if (state == acadia::stream::FAILED) final_status = "failed";
-                    else if (state == acadia::stream::CANCELLED) final_status = "cancelled";
+                    const std::string final_status = terminal_run_status(state);
                     spdlog::info("client_svc: terminal batch persisted run_id={} state={} -> {}",
                                  work->run_id, acadia::stream::RunState_Name(state), final_status);
                     run_svc_.complete_run(work->run_id, final_status,
