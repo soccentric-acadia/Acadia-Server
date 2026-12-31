@@ -191,29 +191,16 @@ std::vector<Result> ResultRepository::list(const ResultFilter& f)
 
     sql << " ORDER BY timestamp ASC LIMIT " << lim << " OFFSET " << off;
 
-    // Build a variadic call dynamically based on param count.
-    // Drogon's execSqlSync is variadic; we support up to 8 bind params.
+    // BUG-015: bind parameters generically (the old switch only handled up to
+    // 6 params and mis-bound when all 7 filters were supplied).
     const std::string query = sql.str();
-
-    auto call = [&]() -> drogon::orm::Result {
-        switch (params.size()) {
-        case 1:
-            return db->execSqlSync(query, params[0].c_str());
-        case 2:
-            return db->execSqlSync(query, params[0].c_str(), params[1].c_str());
-        case 3:
-            return db->execSqlSync(query, params[0].c_str(), params[1].c_str(), params[2].c_str());
-        case 4:
-            return db->execSqlSync(query, params[0].c_str(), params[1].c_str(), params[2].c_str(), params[3].c_str());
-        case 5:
-            return db->execSqlSync(query, params[0].c_str(), params[1].c_str(), params[2].c_str(), params[3].c_str(), params[4].c_str());
-        case 6:
-            return db->execSqlSync(query, params[0].c_str(), params[1].c_str(), params[2].c_str(), params[3].c_str(), params[4].c_str(), params[5].c_str());
-        default:
-            return db->execSqlSync(query, params[0].c_str(), params[1].c_str());
-        }
-    };
-    auto db_rows = call();
+    auto binder = *db << query;
+    for (const auto& pv : params)
+        binder << pv;
+    binder << drogon::orm::Mode::Blocking;
+    drogon::orm::Result db_rows(nullptr);
+    binder >> [&db_rows](const drogon::orm::Result& r) { db_rows = r; };
+    binder.exec();
 
     std::vector<Result> out;
     out.reserve(db_rows.size());
@@ -302,14 +289,23 @@ std::vector<double> ResultRepository::find_distribution(const std::string& modul
         return {};
     auto db = db::get_db_client();
 
-    // Task 94: use checked parameter binding for run_ids (ANY($4::TEXT[]))
-    // instead of string interpolation, preventing SQL injection.
+    // BUG-016: build a properly-escaped Postgres array literal as TEXT[] and
+    // compare the UUID run_id via run_id::text (array elements are quoted so
+    // commas/quotes/braces in an id cannot corrupt the literal).
+    auto quote_elem = [](const std::string& e) {
+        std::string out = "\"";
+        for (char c : e) {
+            if (c == '"' || c == '\\') out += '\\';
+            out += c;
+        }
+        out += '"';
+        return out;
+    };
     std::ostringstream arr;
     arr << "{";
     for (std::size_t i = 0; i < run_ids.size(); ++i) {
-        if (i)
-            arr << ",";
-        arr << run_ids[i];
+        if (i) arr << ",";
+        arr << quote_elem(run_ids[i]);
     }
     arr << "}";
 
@@ -318,7 +314,7 @@ std::vector<double> ResultRepository::find_distribution(const std::string& modul
                       " WHERE module_id = $1"
                       "   AND test_id   = $2"
                       "   AND parent_id IS NULL"
-                      "   AND run_id = ANY($4::TEXT[])"
+                      "   AND run_id::text = ANY($4::TEXT[])"
                       "   AND metrics ? $3"
                       "   AND metrics -> $3 ->> 'type' IN ('double','int')"
                       " ORDER BY timestamp ASC";
