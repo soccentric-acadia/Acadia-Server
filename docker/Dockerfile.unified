@@ -37,7 +37,7 @@ RUN apt-get update && apt-get install -y \
 # ─── yaml-cpp 0.8.0 ───────────────────────────────────────────────────────────
 # Ubuntu 22.04 ships 0.7.0 which lacks the yaml-cpp::yaml-cpp CMake target.
 # Build from source for both platforms.
-RUN git clone --depth=1 --branch 0.8.0 \
+RUN git clone --depth=1 --branch f7320141120f720aecc4c32be25586e7da9eb978 \
         https://github.com/jbeder/yaml-cpp.git /tmp/yaml-cpp \
     && cmake -S /tmp/yaml-cpp -B /tmp/yaml-cpp/build \
         -DCMAKE_INSTALL_PREFIX=/usr \
@@ -49,7 +49,7 @@ RUN git clone --depth=1 --branch 0.8.0 \
     && rm -rf /tmp/yaml-cpp
 
 # ─── toml++ (header-only library) ─────────────────────────────────────────────
-RUN git clone --depth=1 --branch v3.4.0 \
+RUN git clone --depth=1 --branch 30172438cee64926dc41fdd9c11fb3ba5b2ba9de \
         https://github.com/marzer/tomlplusplus.git /tmp/tomlplusplus \
     && cmake -S /tmp/tomlplusplus -B /tmp/tomlplusplus/build \
         -DCMAKE_INSTALL_PREFIX=/usr \
@@ -59,7 +59,7 @@ RUN git clone --depth=1 --branch v3.4.0 \
 
 # ─── Drogon v1.9.3 ────────────────────────────────────────────────────────────
 # Not packaged for Ubuntu 22.04; build from source.
-RUN git clone --depth=1 --branch v1.9.3 \
+RUN git clone --depth=1 --branch da7f065a6f7d0793eec7737882248a4471714707 \
         https://github.com/drogonframework/drogon.git /tmp/drogon \
     && cd /tmp/drogon && git submodule update --init --recursive \
     && cmake -S . -B build \
@@ -95,7 +95,7 @@ RUN ARCH_LIB=$(cat /tmp/arch_lib) && \
     cp /tmp/gRPCConfigVersion.cmake /usr/lib/${ARCH_LIB}/cmake/grpc/
 
 # Build grpc_cpp_plugin (platform-agnostic)
-RUN git clone --depth=1 --branch v1.30.2 \
+RUN git clone --depth=1 --branch de6defa6fff08de20e36f9168f5b277e292daf46 \
         --filter=blob:none --sparse \
         https://github.com/grpc/grpc.git /tmp/grpc \
     && cd /tmp/grpc \

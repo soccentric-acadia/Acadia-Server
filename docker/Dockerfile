@@ -29,7 +29,7 @@ RUN apt-get update && apt-get install -y \
     && rm -rf /var/lib/apt/lists/*
 
 # toml++ is not packaged for Ubuntu 22.04 ARM64 — install header-only lib from source
-RUN git clone --depth=1 --branch v3.4.0 https://github.com/marzer/tomlplusplus.git /tmp/tomlplusplus \
+RUN git clone --depth=1 --branch 30172438cee64926dc41fdd9c11fb3ba5b2ba9de https://github.com/marzer/tomlplusplus.git /tmp/tomlplusplus \
     && cmake -S /tmp/tomlplusplus -B /tmp/tomlplusplus/build \
         -DCMAKE_INSTALL_PREFIX=/usr \
         -DCMAKE_INSTALL_LIBDIR=lib \
@@ -37,7 +37,7 @@ RUN git clone --depth=1 --branch v3.4.0 https://github.com/marzer/tomlplusplus.g
     && rm -rf /tmp/tomlplusplus
 
 # yaml-cpp 0.7.x (Ubuntu 22.04) lacks the yaml-cpp::yaml-cpp imported target; build 0.8.0
-RUN git clone --depth=1 --branch 0.8.0 https://github.com/jbeder/yaml-cpp.git /tmp/yaml-cpp \
+RUN git clone --depth=1 --branch f7320141120f720aecc4c32be25586e7da9eb978 https://github.com/jbeder/yaml-cpp.git /tmp/yaml-cpp \
     && cmake -S /tmp/yaml-cpp -B /tmp/yaml-cpp/build \
         -DCMAKE_INSTALL_PREFIX=/usr \
         -DCMAKE_INSTALL_LIBDIR=lib \

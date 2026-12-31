@@ -23,10 +23,10 @@ pipeline {
         stage('Dependencies') {
             steps {
                 sh 'apt-get update -qq && apt-get install -y --no-install-recommends build-essential cmake ninja-build git pkg-config protobuf-compiler libprotobuf-dev libprotoc-dev libgrpc++-dev libgrpc-dev libssl-dev libjsoncpp-dev uuid-dev zlib1g-dev libbrotli-dev libpq-dev libc-ares-dev libspdlog-dev libgtest-dev libargon2-dev'
-                sh '''git clone --depth=1 --branch 0.8.0 https://github.com/jbeder/yaml-cpp.git /tmp/yaml-cpp
+                sh '''git clone --depth=1 --branch f7320141120f720aecc4c32be25586e7da9eb978 https://github.com/jbeder/yaml-cpp.git /tmp/yaml-cpp
                        cmake -S /tmp/yaml-cpp -B /tmp/yaml-cpp/build -DCMAKE_INSTALL_PREFIX=/usr -DYAML_CPP_BUILD_TESTS=OFF -GNinja
                        ninja -C /tmp/yaml-cpp/build install'''
-                sh '''git clone --depth=1 --branch v1.9.3 https://github.com/drogonframework/drogon.git /tmp/drogon
+                sh '''git clone --depth=1 --branch da7f065a6f7d0793eec7737882248a4471714707 https://github.com/drogonframework/drogon.git /tmp/drogon
                        cd /tmp/drogon && git submodule update --init --recursive
                        cmake -S . -B build -DCMAKE_INSTALL_PREFIX=/usr -DCMAKE_BUILD_TYPE=Release -DBUILD_CTL=OFF -DBUILD_EXAMPLES=OFF -DBUILD_TESTING=OFF -DUSE_POSTGRESQL=ON -DUSE_MYSQL=OFF -DUSE_SQLITE3=OFF -GNinja
                        ninja -C build install'''
