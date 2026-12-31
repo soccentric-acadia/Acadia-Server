@@ -145,12 +145,14 @@ void AlertsController::create(const drogon::HttpRequestPtr& req, std::function<v
         return;
     }
     try {
+        // BUG-076: attribute the rule to the authenticated user.
+        std::string actor = req->getAttributes()->get<std::string>("user_id");
         auto result = db->execSqlSync("INSERT INTO alert_rules (module_id, field_path, operator, threshold, "
-                                      "severity, enabled) VALUES ($1,$2,$3,$4,$5,$6) "
+                                      "severity, enabled, created_by) VALUES ($1,$2,$3,$4,$5,$6,$7::UUID) "
                                       "RETURNING id, module_id, field_path, operator, threshold, severity, "
                                       "enabled, created_at",
                                       (*body)["module_id"].asString(), (*body)["field_path"].asString(), operator_val, (*body)["threshold"].asDouble(),
-                                      severity, (*body).get("enabled", true).asBool());
+                                      severity, (*body).get("enabled", true).asBool(), actor.empty() ? nullptr : actor.c_str());
         if (result.empty()) {
             Json::Value err;
             err["error"] = "insert failed";
@@ -222,58 +224,57 @@ void AlertsController::update(const drogon::HttpRequestPtr& req, std::function<v
         return;
     }
 
-    // Build the UPDATE dynamically so we only bind plain values (Drogon's
-    // DbClient does not bind std::optional directly).
+    // BUG-035: validate operator/severity on update and bind typed values so a
+    // FLOAT column doesn't receive a text parameter.
+    static const std::set<std::string> kOps = {">", "<", ">=", "<=", "=="};
+    if (body->isMember("operator") && !kOps.count((*body)["operator"].asString())) {
+        Json::Value err; err["error"] = "invalid operator";
+        auto r = drogon::HttpResponse::newHttpJsonResponse(err); r->setStatusCode(drogon::k422UnprocessableEntity); cb(r); return;
+    }
+    if (body->isMember("severity")) {
+        std::string sv = (*body)["severity"].asString();
+        if (sv != "info" && sv != "warning" && sv != "critical") {
+            Json::Value err; err["error"] = "invalid severity";
+            auto r = drogon::HttpResponse::newHttpJsonResponse(err); r->setStatusCode(drogon::k422UnprocessableEntity); cb(r); return;
+        }
+    }
+
     try {
         std::vector<std::string> sets;
-        std::vector<std::string> params;
-        auto add_field = [&](const char* col, const std::string& value) {
-            sets.push_back(col);
-            params.push_back(value);
-        };
-        if (body->isMember("module_id"))
-            add_field("module_id", (*body)["module_id"].asString());
-        if (body->isMember("field_path"))
-            add_field("field_path", (*body)["field_path"].asString());
-        if (body->isMember("operator"))
-            add_field("operator", (*body)["operator"].asString());
-        if (body->isMember("threshold"))
-            add_field("threshold", std::to_string((*body)["threshold"].asDouble()));
-        if (body->isMember("severity"))
-            add_field("severity", (*body)["severity"].asString());
-        if (body->isMember("enabled"))
-            add_field("enabled", ((*body)["enabled"].asBool() ? "true" : "false"));
+        struct Param { bool is_num; std::string s; double d; };
+        std::vector<Param> params;
+        auto add_str = [&](const char* col, const std::string& value) { sets.push_back(col); params.push_back({false, value, 0}); };
+        auto add_num = [&](const char* col, double value) { sets.push_back(col); params.push_back({true, "", value}); };
+        auto add_bool = [&](const char* col, bool value) { sets.push_back(col); params.push_back({false, value ? "true" : "false", 0}); };
+        if (body->isMember("module_id")) add_str("module_id", (*body)["module_id"].asString());
+        if (body->isMember("field_path")) add_str("field_path", (*body)["field_path"].asString());
+        if (body->isMember("operator")) add_str("operator", (*body)["operator"].asString());
+        if (body->isMember("threshold")) add_num("threshold", (*body)["threshold"].asDouble());
+        if (body->isMember("severity")) add_str("severity", (*body)["severity"].asString());
+        if (body->isMember("enabled")) add_bool("enabled", (*body)["enabled"].asBool());
 
         if (sets.empty()) {
-            // Nothing to update: return current rule.
             cb(drogon::HttpResponse::newHttpJsonResponse(*load_rule(id)));
             return;
         }
-
         std::string sql = "UPDATE alert_rules SET ";
         for (size_t i = 0; i < sets.size(); ++i) {
-            if (i)
-                sql += ", ";
+            if (i) sql += ", ";
             sql += sets[i] + " = $" + std::to_string(i + 1);
         }
         sql += ", updated_at = NOW() WHERE id = $" + std::to_string(sets.size() + 1);
-        sql += " RETURNING id, module_id, field_path, operator, threshold, severity, "
-               "enabled, created_at";
-
-        params.push_back(id);
-        // Bind each parameter individually (Drogon does not accept a
-        // std::vector<std::string> as a single SQL parameter).
+        sql += " RETURNING id, module_id, field_path, operator, threshold, severity, enabled, created_at";
         auto binder = *db << sql;
-        for (const auto& p : params) {
-            binder << p;
+        for (const auto& pv : params) {
+            if (pv.is_num) binder << pv.d; else binder << pv.s;
         }
+        binder << id;
         binder << drogon::orm::Mode::Blocking;
         drogon::orm::Result result(nullptr);
         binder >> [&result](const drogon::orm::Result& r) { result = r; };
         binder.exec();
         if (result.empty()) {
-            Json::Value err;
-            err["error"] = "not found";
+            Json::Value err; err["error"] = "not found";
             auto resp = drogon::HttpResponse::newHttpJsonResponse(err);
             resp->setStatusCode(drogon::k404NotFound);
             cb(resp);
@@ -281,6 +282,7 @@ void AlertsController::update(const drogon::HttpRequestPtr& req, std::function<v
         }
         cb(drogon::HttpResponse::newHttpJsonResponse(rule_from_row(result[0])));
     }
+
     catch (const std::exception& e) {
         Json::Value err;
         spdlog::error("alerts: database error: {}", e.what());

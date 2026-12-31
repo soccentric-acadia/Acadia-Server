@@ -2,6 +2,7 @@
 // services/RunService.h — run lifecycle management.
 #include "repositories/AuditRepository.h"
 #include "repositories/NotificationRepository.h"
+#include "services/ThresholdService.h"
 #include "repositories/ResultRepository.h"
 #include "repositories/RunRepository.h"
 
@@ -115,6 +116,7 @@ class RunService
     ResultRepository result_repo_;
     AuditRepository audit_repo_;
     NotificationRepository notif_repo_;
+    ThresholdService threshold_svc_; // BUG-034: evaluate thresholds on ingest
 
     std::function<void(const std::string&, const std::string&)> run_completed_cb_;
     std::function<void(const std::string&, const std::string&)> control_handler_;

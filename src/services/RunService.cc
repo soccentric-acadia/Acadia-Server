@@ -1,6 +1,10 @@
 #include "services/RunService.h"
 #include "util/Errors.h"
 #include "util/JsonPayload.h"
+#include "db/DbClient.h"
+#include <drogon/orm/DbClient.h>
+#include <json/json.h>
+#include <sstream>
 #include "util/ResultConvert.h"
 
 #include <spdlog/spdlog.h>
@@ -65,6 +69,51 @@ Result RunService::ingest_test_result(const hal::common::TestResult& tr, const s
     spdlog::debug("run: ingested result run_id={} module_id={} test_id={} status={}", run_id, saved.module_id, saved.test_id, saved.status);
 
     broadcast_result(run_id, saved);
+
+    // BUG-034: evaluate metric thresholds (thresholds table) and emit
+    // notifications for crossings.  Non-fatal: evaluation errors must never
+    // break result ingestion.
+    try {
+        threshold_svc_.evaluate(saved);
+    }
+    catch (const std::exception& e) {
+        spdlog::warn("run: threshold evaluation failed run_id={}: {}", run_id, e.what());
+    }
+
+    // BUG-034/054: evaluate alert_rules for this (module_id, field_path).
+    try {
+        auto db = db::get_db_client();
+        auto rules = db->execSqlSync(
+            "SELECT id, field_path, operator, threshold, severity FROM alert_rules "
+            "WHERE module_id=$1 AND enabled=TRUE", saved.module_id.c_str());
+        if (!rules.empty()) {
+            Json::Value metrics = util::parse_typed_map_json(saved.metrics_json);
+            for (const auto& row : rules) {
+                std::string fp = row["field_path"].as<std::string>();
+                if (!metrics.isMember(fp)) continue;
+                // TypedValue: {type,value}
+                const auto& tv = metrics[fp];
+                double val = tv.isMember("value") ? tv["value"].asDouble() : 0.0;
+                double thr = row["threshold"].as<double>();
+                std::string op = row["operator"].as<std::string>();
+                bool crossed = (op == ">" && val > thr) || (op == "<" && val < thr) ||
+                               (op == ">=" && val >= thr) || (op == "<=" && val <= thr) ||
+                               (op == "==" && val == thr);
+                if (crossed) {
+                    notif_repo_.create("alert.rule_triggered",
+                        util::json_object({{"run_id", saved.run_id}, {"module_id", saved.module_id},
+                                           {"field_path", fp}, {"operator", op},
+                                           {"threshold", std::to_string(thr)},
+                                           {"severity", row["severity"].as<std::string>()},
+                                           {"result_id", saved.id}}));
+                }
+            }
+        }
+    }
+    catch (const std::exception& e) {
+        spdlog::warn("run: alert rule evaluation failed run_id={}: {}", run_id, e.what());
+    }
+
     return saved;
 }
 
