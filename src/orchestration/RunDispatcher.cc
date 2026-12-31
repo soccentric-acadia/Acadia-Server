@@ -54,10 +54,19 @@ std::string module_id_of(const Json::Value& entry)
 std::vector<std::string> test_names_of(const Json::Value& entry)
 {
     std::vector<std::string> names;
-    if (entry.isObject() && entry.isMember("test_names") && entry["test_names"].isArray()) {
-        for (const auto& n : entry["test_names"]) {
+    if (!entry.isObject()) return names;
+    // IVV-025/026: the Dashboard's config snapshot nests the module config
+    // under "config" (config.test_names); accept both shapes.
+    auto collect = [&names](const Json::Value& arr) {
+        if (!arr.isArray()) return;
+        for (const auto& n : arr) {
             if (n.isString()) names.push_back(n.asString());
         }
+    };
+    if (entry.isMember("test_names")) collect(entry["test_names"]);
+    if (names.empty() && entry.isMember("config") && entry["config"].isObject() &&
+        entry["config"].isMember("test_names")) {
+        collect(entry["config"]["test_names"]);
     }
     return names;
 }

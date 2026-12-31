@@ -22,6 +22,11 @@ static Json::Value mod_to_json(const ModuleInfo& m)
     v["category"] = m.category;
     v["result_type_url"] = m.result_type_url;
     v["config_type_url"] = m.config_type_url;
+    // IVV-005/031: expose the declared execution modes so the Dashboard can
+    // derive per-module mode support from the live API.
+    Json::Value modes(Json::arrayValue);
+    for (const auto& mode : m.modes) modes.append(mode);
+    v["modes"] = modes;
     return v;
 }
 
