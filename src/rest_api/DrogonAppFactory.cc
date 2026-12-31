@@ -17,6 +17,7 @@
 #include "services/CompareService.h"
 
 #include <cstdlib>
+#include <filesystem>
 #include <spdlog/spdlog.h>
 
 namespace acadia::rest
@@ -44,6 +45,13 @@ void configure_drogon_app(const Settings& settings, AuthService& auth_svc, RunSe
     std::string host = (colon != std::string::npos) ? http.substr(0, colon) : "0.0.0.0";
     int port = (colon != std::string::npos) ? std::stoi(http.substr(colon + 1)) : 8080;
     app.addListener(host, port);
+
+    // SEC-004: configure a single, canonical upload directory so OTA uploads
+    // are written where the controller expects them.
+    const std::string upload_dir = settings.ota.storage_path + "/uploads";
+    std::error_code ec;
+    std::filesystem::create_directories(upload_dir, ec);
+    app.setUploadPath(upload_dir);
 
     app.enableSession(3600, drogon::Cookie::SameSite::kStrict);
 

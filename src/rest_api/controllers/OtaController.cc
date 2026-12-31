@@ -7,6 +7,9 @@
 #include <spdlog/spdlog.h>
 
 #include <algorithm>
+#include <chrono>
+#include <cstdint>
+#include <filesystem>
 
 namespace acadia::rest
 {
@@ -91,6 +94,17 @@ void OtaController::upload(const drogon::HttpRequestPtr& req, std::function<void
     if (denied(req, std::move(cb)))
         return;
 
+    // SEC-005: bound the total multipart body size (default 256 MiB).
+    static constexpr std::size_t kMaxUploadBytes = 256u * 1024u * 1024u;
+    if (req->bodyLength() > kMaxUploadBytes) {
+        Json::Value err;
+        err["error"] = "upload too large";
+        auto resp = drogon::HttpResponse::newHttpJsonResponse(err);
+        resp->setStatusCode(drogon::k413RequestEntityTooLarge);
+        cb(resp);
+        return;
+    }
+
     // Multipart upload: parse the multipart body to extract the uploaded file.
     drogon::MultiPartParser mp;
     if (mp.parse(req) != 0 || mp.getFiles().empty()) {
@@ -118,13 +132,57 @@ void OtaController::upload(const drogon::HttpRequestPtr& req, std::function<void
             return;
         }
     }
-    // Save the uploaded artifact to a temporary path under the upload dir.
-    std::string tmp_name = "ota_" + name;
-    f.saveAs(tmp_name);
-    std::string saved_path = drogon::app().getUploadPath() + "/" + tmp_name;
+
+    // SEC-004: use a unique server-side temp name and check the save result.
+    const std::string upload_dir = drogon::app().getUploadPath();
+    const std::string uniq = std::to_string(std::chrono::steady_clock::now().time_since_epoch().count()) + "_" +
+                             std::to_string(reinterpret_cast<std::uintptr_t>(req.get()));
+    const std::string tmp_name = "ota_" + uniq + "_" + name;
+    const std::string saved_path = upload_dir + "/" + tmp_name;
+    if (f.saveAs(saved_path) != 0) {
+        Json::Value err;
+        err["error"] = "failed to store uploaded artifact";
+        auto resp = drogon::HttpResponse::newHttpJsonResponse(err);
+        resp->setStatusCode(drogon::k500InternalServerError);
+        cb(resp);
+        return;
+    }
+
+    // SEC-003: optional detached signature part (field/file named 'signature'
+    // or filename ending .sig). When a signing key is configured OtaService
+    // requires it and rejects unsigned artifacts.
+    std::string signature_path;
+    for (const auto& part : mp.getFiles()) {
+        std::string pname = part.getFileName();
+        std::string lower_pname = pname;
+        std::transform(lower_pname.begin(), lower_pname.end(), lower_pname.begin(), ::tolower);
+        if (&part != &f && (lower_pname.size() > 4 && lower_pname.substr(lower_pname.size() - 4) == ".sig")) {
+            signature_path = upload_dir + "/ota_" + uniq + ".sig";
+            if (part.saveAs(signature_path) != 0) {
+                signature_path.clear();
+                break;
+            }
+            break;
+        }
+    }
+
     std::string user_id = req->getAttributes()->get<std::string>("user_id");
-    auto upgrade = svc_.accept_artifact(name, saved_path, user_id);
-    cb(drogon::HttpResponse::newHttpJsonResponse(ota_to_json(upgrade)));
+    try {
+        auto upgrade = svc_.accept_artifact(name, saved_path, user_id, signature_path);
+        cb(drogon::HttpResponse::newHttpJsonResponse(ota_to_json(upgrade)));
+    }
+    catch (const std::exception& e) {
+        // Clean up temp files on rejection.
+        std::error_code ec;
+        std::filesystem::remove(saved_path, ec);
+        if (!signature_path.empty())
+            std::filesystem::remove(signature_path, ec);
+        Json::Value err;
+        err["error"] = e.what();
+        auto resp = drogon::HttpResponse::newHttpJsonResponse(err);
+        resp->setStatusCode(drogon::k400BadRequest);
+        cb(resp);
+    }
 }
 
 void OtaController::trigger(const drogon::HttpRequestPtr& req, std::function<void(const drogon::HttpResponsePtr&)>&& cb, std::string id)

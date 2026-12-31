@@ -7,6 +7,7 @@
 
 #include <filesystem>
 #include <fstream>
+#include <sstream>
 #include <stdexcept>
 
 namespace acadia
@@ -19,8 +20,27 @@ OtaService::OtaService(const OtaSettings& cfg) : cfg_(cfg)
     fs::create_directories(cfg_.storage_path);
 }
 
-OtaUpgrade OtaService::accept_artifact(const std::string& filename, const std::string& tmp_path, const std::string& actor_user_id)
+OtaUpgrade OtaService::accept_artifact(const std::string& filename, const std::string& tmp_path, const std::string& actor_user_id,
+                                       const std::string& signature_path)
 {
+    // SEC-003: verify the artifact signature when a signing key is configured.
+    // Fail closed: if a key is set, a missing or invalid signature rejects the
+    // upload.  When no key is configured (dev/bench), verification is skipped.
+    if (!cfg_.signing_key_path.empty()) {
+        if (signature_path.empty()) {
+            throw ValidationError("OTA artifact signature is required when a signing key is configured");
+        }
+        std::ifstream kf{cfg_.signing_key_path};
+        if (!kf) {
+            throw std::runtime_error("OTA signing key could not be read: " + cfg_.signing_key_path);
+        }
+        std::ostringstream ks;
+        ks << kf.rdbuf();
+        if (!util::verify_file_signature_pem(tmp_path, signature_path, ks.str())) {
+            throw ValidationError("OTA artifact signature verification failed");
+        }
+    }
+
     // Compute hash of the uploaded file.
     std::string hash = util::sha256_file_hex(tmp_path);
 
@@ -28,7 +48,17 @@ OtaUpgrade OtaService::accept_artifact(const std::string& filename, const std::s
     std::string artifact_id = util::generate_uuid();
     std::string dest = permanent_path(artifact_id, filename);
     fs::create_directories(fs::path(dest).parent_path());
-    fs::rename(tmp_path, dest);
+    // BUG-048: fs::rename can fail across filesystems; fall back to copy+remove.
+    std::error_code ec;
+    fs::rename(tmp_path, dest, ec);
+    if (ec) {
+        std::error_code ec2;
+        fs::copy_file(tmp_path, dest, fs::copy_options::overwrite_existing, ec2);
+        if (ec2) {
+            throw std::runtime_error("OTA artifact move failed: " + ec2.message());
+        }
+        fs::remove(tmp_path, ec2);
+    }
 
     int64_t size = static_cast<int64_t>(fs::file_size(dest));
 

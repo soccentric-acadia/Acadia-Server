@@ -15,7 +15,10 @@ class OtaService
     explicit OtaService(const OtaSettings& cfg);
 
     // Accept an uploaded artifact. Returns artifact id.
-    OtaUpgrade accept_artifact(const std::string& filename, const std::string& tmp_path, const std::string& actor_user_id);
+    // SEC-003: signature_path is the detached signature over the artifact's
+    // SHA-256 digest; required when a signing key is configured.
+    OtaUpgrade accept_artifact(const std::string& filename, const std::string& tmp_path, const std::string& actor_user_id,
+                               const std::string& signature_path = "");
 
     // Trigger an upgrade to the board.
     OtaUpgrade trigger_upgrade(const std::string& artifact_id, const std::string& actor_user_id);
