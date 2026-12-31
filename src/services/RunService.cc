@@ -51,6 +51,10 @@ void RunService::mark_running(const std::string& run_id)
 
 Result RunService::ingest_result(const Result& r)
 {
+    // BUG-084: guard against UNSPECIFIED (0) status which violates the DB CHECK.
+    if (r.status <= 0) {
+        throw ValidationError("result status must not be UNSPECIFIED (0)");
+    }
     auto saved = result_repo_.insert(r);
     broadcast_result(r.run_id, saved);
     return saved;
@@ -337,7 +341,9 @@ void RunService::delete_run(const std::string& run_id, const std::string& actor_
 int RunService::reconcile_stale_runs()
 {
     int count = 0;
-    for (const char* stale_status : {"running", "queued"}) {
+    // BUG-086: only mark in-progress ('running') runs as failed; queued runs
+    // have not been dispatched yet and can still be picked up.
+    for (const char* stale_status : {"running"}) {
         RunFilter f;
         f.status = stale_status;
         auto stale = run_repo_.list(f);

@@ -454,7 +454,14 @@ void RunsController::events(const drogon::HttpRequestPtr& /*req*/, std::function
     }
 
     auto run = svc_.get_run(id);
-    std::string initial = "event: state\ndata: {\"type\":\"state\",\"run_id\":\"" + id + "\",\"status\":\"" + run.status + "\"}\n\n";
+    // BUG-093: build the initial event JSON with jsoncpp (safe escaping).
+    Json::Value init_v;
+    init_v["type"] = "state";
+    init_v["run_id"] = id;
+    init_v["status"] = run.status;
+    Json::StreamWriterBuilder iwb;
+    iwb["indentation"] = "";
+    std::string initial = "event: state\ndata: " + Json::writeString(iwb, init_v) + "\n\n";
 
     auto ctx = std::make_shared<RunSseCtx>();
     {
@@ -664,8 +671,11 @@ void RunsController::report(const drogon::HttpRequestPtr& req, std::function<voi
         // PASS=1, all others count as failures for the report summary.
         std::map<std::string, int> pass_count, fail_count;
         for (const auto& r : rows) {
+            // BUG-094: PASS=1; SKIPPED=7 is neither pass nor fail; ABORTED=5 counts fail.
             if (r.status == 1)
                 pass_count[r.module_id]++;
+            else if (r.status == 7)
+                continue; // skipped — excluded from pass/fail totals
             else
                 fail_count[r.module_id]++;
         }
