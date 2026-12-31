@@ -241,27 +241,45 @@ void HalServiceImpl::run_streaming(::grpc::ServerContext* ctx, const std::string
 {
 
     spdlog::info("grpc: Pause session_id={}", req->session_id());
-    run_svc_.pause_run(req->session_id(), "");
-    resp->set_accepted(true);
-    return ::grpc::Status::OK;
+    try {
+        run_svc_.pause_run(req->session_id(), "");
+        resp->set_accepted(true);
+        return ::grpc::Status::OK;
+    }
+    catch (const std::exception& e) {
+        resp->set_accepted(false);
+        return ::grpc::Status{::grpc::StatusCode::FAILED_PRECONDITION, e.what()};
+    }
 }
 
 ::grpc::Status HalServiceImpl::Resume(::grpc::ServerContext* /*ctx*/, const hal::ResumeRequest* req, hal::ResumeResponse* resp)
 {
 
     spdlog::info("grpc: Resume session_id={}", req->session_id());
-    run_svc_.resume_run(req->session_id(), "");
-    resp->set_accepted(true);
-    return ::grpc::Status::OK;
+    try {
+        run_svc_.resume_run(req->session_id(), "");
+        resp->set_accepted(true);
+        return ::grpc::Status::OK;
+    }
+    catch (const std::exception& e) {
+        resp->set_accepted(false);
+        return ::grpc::Status{::grpc::StatusCode::FAILED_PRECONDITION, e.what()};
+    }
 }
 
 ::grpc::Status HalServiceImpl::Stop(::grpc::ServerContext* /*ctx*/, const hal::StopRequest* req, hal::StopResponse* resp)
 {
 
     spdlog::info("grpc: Stop session_id={}", req->session_id());
-    run_svc_.cancel_run(req->session_id(), "");
-    resp->set_accepted(true);
-    return ::grpc::Status::OK;
+    try {
+        run_svc_.cancel_run(req->session_id(), "");
+        resp->set_accepted(true);
+        return ::grpc::Status::OK;
+    }
+    catch (const std::exception& e) {
+        resp->set_accepted(false);
+        return ::grpc::Status{::grpc::StatusCode::FAILED_PRECONDITION, e.what()};
+    }
 }
 
 ::grpc::Status HalServiceImpl::ListModules(::grpc::ServerContext* /*ctx*/, const hal::ListModulesRequest* /*req*/, hal::ListModulesResponse* resp)
@@ -272,7 +290,10 @@ void HalServiceImpl::run_streaming(::grpc::ServerContext* ctx, const std::string
         entry->set_id(m.id);
         entry->set_config_type(m.config_type_url);
         entry->set_result_type(m.result_type_url);
-        entry->set_version(0);
+        // BUG-083: surface registry version (parse semver/major if numeric).
+        int ver = 0;
+        try { ver = std::stoi(m.version); } catch (...) { ver = 0; }
+        entry->set_version(ver);
         entry->set_status("active");
     }
     return ::grpc::Status::OK;
