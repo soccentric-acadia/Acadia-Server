@@ -28,6 +28,8 @@
 #include <unordered_set>
 #include <vector>
 
+#include <json/json.h>
+
 namespace acadia
 {
 struct Run;
@@ -73,6 +75,10 @@ class RunDispatcher
                          hal::common::ExecutionMode emode, const std::string& module_id,
                          const std::vector<std::string>& test_names);
 
+    // IVV-025: apply the snapshot's common_config / monitoring / condition to
+    // a ConfigureRun. Guarded by pending_mu_.
+    void apply_run_params(acadia::stream::ConfigureRun* cr, const std::string& run_id);
+
     acadia::RunService& run_svc_;
     const acadia::ModuleService* module_svc_ = nullptr;
     acadia::grpc::ClientRegistry& registry_;
@@ -88,6 +94,8 @@ class RunDispatcher
     std::unordered_map<std::string, std::string> run_board_;
     // run_id → execution mode of the in-flight run (for the next module).
     std::unordered_map<std::string, int> run_mode_;
+    // IVV-025: run_id → snapshot JSON (common_config / monitoring / condition).
+    std::unordered_map<std::string, Json::Value> run_snapshot_;
     // BUG-007: run_ids already initialised (pending state built once). Cleared
     // on terminal state so a re-used id (rerun creates new id) is not confused.
     std::unordered_set<std::string> initialised_;

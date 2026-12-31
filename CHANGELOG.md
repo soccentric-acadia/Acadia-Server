@@ -5,6 +5,8 @@ Notable changes to this repository, newest first.
 ## Unreleased
 
 - Add the proprietary license notice, contributing guide, security policy and this changelog.
+- grpc(HalService): streaming runs dispatch a real snapshot through RunDispatcher (common_config, monitoring, event condition); session id returned for Stop/Pause/Resume; ListModules reports modes (IVV-023, IVV-024, IVV-025)
+- orchestration: RunDispatcher forwards common_config/monitoring/condition from the snapshot to ConfigureRun (IVV-025)
 - ingest: ConfigureAck NACK fails the run instead of leaving it running forever (IVV-057)
 - rest(sse): live-run events moved to the shared contract (run.start, module.transition, result, run.complete) on /api/v1/runs/{id}/events; /stream added as an alias; reconnect replays run.start, landed results and run.complete (IVV-027, IVV-028)
 - ingest: map terminal batch RunState to run status (FAILED -> failed, CANCELLED -> cancelled) instead of always completed (IVV-021)

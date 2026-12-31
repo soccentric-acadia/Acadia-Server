@@ -139,6 +139,7 @@ void RunDispatcher::dispatch_run(const acadia::Run& run)
         std::lock_guard<std::mutex> lk(pending_mu_);
         pending_modules_.erase(run.id);
         run_mode_[run.id] = static_cast<int>(emode);
+        run_snapshot_[run.id] = snapshot;
         initialised_.insert(run.id);
         if (snapshot.isMember("modules") && snapshot["modules"].isArray()) {
             for (const auto& m : snapshot["modules"]) {
@@ -160,6 +161,7 @@ void RunDispatcher::dispatch_run(const acadia::Run& run)
                     pending_modules_.erase(run.id);
                     run_mode_.erase(run.id);
                     initialised_.erase(run.id);
+                    run_snapshot_.erase(run.id);
                     run_svc_.complete_run(run.id, "failed", "unknown module: " + pm.module_id);
                     return;
                 }
@@ -203,6 +205,7 @@ void RunDispatcher::dispatch_run(const acadia::Run& run)
             pending_modules_.erase(run.id);
             run_mode_.erase(run.id);
             initialised_.erase(run.id);
+            run_snapshot_.erase(run.id);
             return;
         }
     } else if (!connected.empty()) {
@@ -213,6 +216,7 @@ void RunDispatcher::dispatch_run(const acadia::Run& run)
         pending_modules_.erase(run.id);
         run_mode_.erase(run.id);
         initialised_.erase(run.id);
+        run_snapshot_.erase(run.id);
         return;
     }
 
@@ -239,6 +243,7 @@ void RunDispatcher::dispatch_module(const std::string& run_id, const std::string
     cr->set_run_id(run_id);
     cr->set_module_id(module_id);
     cr->set_mode(emode);
+    apply_run_params(cr, run_id); // IVV-025
 
     // Build hal.modules.<id>.Config Any carrying the snapshot's test
     // selection. Module protos are compiled into the server so the generated
@@ -266,6 +271,7 @@ void RunDispatcher::dispatch_module(const std::string& run_id, const std::string
         std::lock_guard<std::mutex> lk(pending_mu_);
         pending_modules_[run_id].insert(pending_modules_[run_id].begin(), PendingModule{module_id, test_names});
         initialised_.erase(run_id);
+        run_snapshot_.erase(run_id);
         run_board_.erase(run_id);
         registry_.ReleaseRun(run_id);
         return;
@@ -276,6 +282,47 @@ void RunDispatcher::dispatch_module(const std::string& run_id, const std::string
     if (registry_.SendControl(board, start)) {
         run_svc_.mark_running(run_id);
         spdlog::info("RunDispatcher: dispatched run {} module {} to board {}", run_id, module_id, board);
+    }
+}
+
+void RunDispatcher::apply_run_params(acadia::stream::ConfigureRun* cr, const std::string& run_id)
+{
+    // IVV-025: forward common_config (interval/duration/run_forever/poll),
+    // monitoring params and event condition from the run snapshot.
+    Json::Value snap;
+    {
+        std::lock_guard<std::mutex> lk(pending_mu_);
+        auto it = run_snapshot_.find(run_id);
+        if (it != run_snapshot_.end()) snap = it->second;
+    }
+    if (!snap.isObject()) return;
+
+    if (snap.isMember("common_config") && snap["common_config"].isObject()) {
+        const auto& cc = snap["common_config"];
+        auto* common = cr->mutable_common();
+        if (cc.isMember("interval_ms") && cc["interval_ms"].isNumeric())
+            common->set_interval_ms(cc["interval_ms"].asInt());
+        if (cc.isMember("duration_ms") && cc["duration_ms"].isNumeric())
+            common->set_duration_ms(cc["duration_ms"].asInt64());
+        if (cc.isMember("run_forever") && cc["run_forever"].isBool())
+            common->set_run_forever(cc["run_forever"].asBool());
+        if (cc.isMember("poll_interval_ms") && cc["poll_interval_ms"].isNumeric())
+            common->set_poll_interval_ms(cc["poll_interval_ms"].asInt());
+    }
+    if (snap.isMember("monitoring") && snap["monitoring"].isObject()) {
+        const auto& mp = snap["monitoring"];
+        if (mp.isMember("monitor_item_names") && mp["monitor_item_names"].isArray()) {
+            auto* params = cr->mutable_monitoring();
+            for (const auto& n : mp["monitor_item_names"])
+                if (n.isString()) params->add_monitor_item_names(n.asString());
+        }
+    }
+    if (snap.isMember("condition") && snap["condition"].isObject()) {
+        const auto& c = snap["condition"];
+        auto* cond = cr->mutable_condition();
+        if (c.isMember("test_name") && c["test_name"].isString()) cond->set_test_name(c["test_name"].asString());
+        if (c.isMember("expected_pass") && c["expected_pass"].isBool()) cond->set_expected_pass(c["expected_pass"].asBool());
+        if (c.isMember("expression") && c["expression"].isString()) cond->set_expression(c["expression"].asString());
     }
 }
 
@@ -294,6 +341,7 @@ void RunDispatcher::on_run_completed(const std::string& run_id, const std::strin
             initialised_.erase(run_id);
             run_board_.erase(run_id);
             run_mode_.erase(run_id);
+            run_snapshot_.erase(run_id);
             return;
         }
         if (status != "completed") {
@@ -301,6 +349,7 @@ void RunDispatcher::on_run_completed(const std::string& run_id, const std::strin
             pending_modules_.erase(it);
             run_board_.erase(run_id);
             run_mode_.erase(run_id);
+            run_snapshot_.erase(run_id);
             initialised_.erase(run_id);
             registry_.ReleaseRun(run_id);
             return;
@@ -309,6 +358,7 @@ void RunDispatcher::on_run_completed(const std::string& run_id, const std::strin
             pending_modules_.erase(it);
             run_board_.erase(run_id);
             run_mode_.erase(run_id);
+            run_snapshot_.erase(run_id);
             initialised_.erase(run_id);
             registry_.ReleaseRun(run_id);
             return;

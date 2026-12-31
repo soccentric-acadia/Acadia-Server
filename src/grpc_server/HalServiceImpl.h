@@ -53,10 +53,13 @@ class HalServiceImpl final : public hal::HalService::Service
     ::grpc::Status ListModules(::grpc::ServerContext* ctx, const hal::ListModulesRequest* req, hal::ListModulesResponse* resp) override;
 
   private:
-    // Task 84: stream results for a run over duration/forever, honoring
-    // cancellation/deadline. Shared by the three streaming RPCs.
+    // Task 84 + IVV-023: stream results for a run over duration/forever,
+    // honoring cancellation/deadline. Takes the full snapshot JSON (module,
+    // test selection, common config, monitoring/event condition) so the
+    // RunDispatcher dispatches a real ConfigureRun to the board.
     void run_streaming(::grpc::ServerContext* ctx, const std::string& module_id, const std::string& run_mode, hal::common::ExecutionMode exec_mode,
-                       const hal::common::CommonConfig& common, ::grpc::ServerWriter<hal::common::ResultEnvelope>* writer);
+                       const hal::common::CommonConfig& common, ::grpc::ServerWriter<hal::common::ResultEnvelope>* writer,
+                       const std::string& snapshot_json);
 
     // Validate module_id against registry.  Returns non-OK status if invalid.
     ::grpc::Status validate_module(const std::string& module_id);
@@ -78,6 +81,15 @@ class HalServiceImpl final : public hal::HalService::Service
     // Active runs: run_id → cancellation flag (unique_ptr prevents leak)
     std::mutex cancel_mutex_;
     std::unordered_map<std::string, std::unique_ptr<std::atomic<bool>>> cancel_flags_;
+
+    // IVV-024: session_id → run_id map for Stop/Pause/Resume. The session id
+    // is the run id reported in the x-acadia-session-id initial metadata.
+    std::mutex session_mutex_;
+    std::unordered_map<std::string, std::string> session_runs_;
+
+    // Resolve a Stop/Pause/Resume request to a run_id (session_id, else the
+    // latest active run for module_id).
+    std::string resolve_run_id(const std::string& module_id, const std::string& session_id);
 };
 
 } // namespace acadia::grpc
