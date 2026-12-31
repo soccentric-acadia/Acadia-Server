@@ -99,15 +99,23 @@ void ClientServiceImpl::handle_result_batch(const acadia::stream::TestResultBatc
         return;
     }
 
+    const std::string batch_key = batch.run_id() + ":" + std::to_string(batch.batch_seq());
+
     // Task 87: validate module identity at ingestion.
     if (batch.module_id().empty()) {
         spdlog::warn("client_svc: batch run_id={} has empty module_id; rejecting", batch.run_id());
+        IngestWork work;
+        work.run_id = batch.run_id();
+        work.batch_seq = batch.batch_seq();
+        work.terminal = batch.terminal();
+        work.rejected = true;
+        if (queue.enqueue(std::move(work)))
+            batch_pending[batch_key] = 1;
         return;
     }
 
     // Register this batch's pending sample count so the writer thread can ack
     // only after ALL its samples are durably persisted (task 88).
-    const std::string batch_key = batch.run_id() + ":" + std::to_string(batch.batch_seq());
     int enqueued = 0;
 
     for (const auto& sample : batch.samples()) {
@@ -166,6 +174,20 @@ void ClientServiceImpl::handle_result_batch(const acadia::stream::TestResultBatc
         batch_pending[batch_key] = enqueued;
         if (batch.terminal())
             terminal_batches.insert(batch_key);
+    } else {
+        // BUG-022: every sample was rejected — enqueue a rejected marker so the
+        // client still receives a BatchAck (otherwise it waits/replays forever).
+        spdlog::warn("client_svc: all {} sample(s) rejected for run_id={} seq={} — acking with no persist",
+                     batch.samples_size(), batch.run_id(), batch.batch_seq());
+        IngestWork work;
+        work.run_id = batch.run_id();
+        work.module_id = batch.module_id();
+        work.mode = mode;
+        work.batch_seq = batch.batch_seq();
+        work.terminal = batch.terminal();
+        work.rejected = true;
+        if (queue.enqueue(std::move(work)))
+            batch_pending[batch_key] = 1;
     }
 }
 
@@ -325,16 +347,25 @@ void ClientServiceImpl::handle_log_batch(const acadia::stream::LogBatch& batch, 
                 }
             }
             if (duplicate_batch) {
-                std::lock_guard<std::mutex> alk(ack_mu);
-                auto pit = batch_pending.find(key);
-                if (pit != batch_pending.end())
-                    batch_pending.erase(pit);
-                acadia::stream::ServerMessage ack_msg;
-                auto* ack = ack_msg.mutable_batch_ack();
-                ack->set_run_id(work->run_id);
-                ack->set_batch_seq(work->batch_seq);
-                if (!stream->Write(ack_msg)) {
-                    spdlog::warn("client_svc: failed to send duplicate BatchAck run_id={}", work->run_id);
+                // BUG-023: ack once per batch — decrement the pending count per
+                // rejected sample and only send the ack when it reaches zero.
+                bool ack_dup = false;
+                {
+                    std::lock_guard<std::mutex> lk(ack_mu);
+                    auto pit = batch_pending.find(key);
+                    if (pit != batch_pending.end() && --pit->second <= 0) {
+                        batch_pending.erase(pit);
+                        ack_dup = true;
+                    }
+                }
+                if (ack_dup) {
+                    acadia::stream::ServerMessage ack_msg;
+                    auto* ack = ack_msg.mutable_batch_ack();
+                    ack->set_run_id(work->run_id);
+                    ack->set_batch_seq(work->batch_seq);
+                    if (!stream->Write(ack_msg)) {
+                        spdlog::warn("client_svc: failed to send duplicate BatchAck run_id={}", work->run_id);
+                    }
                 }
                 continue;
             }
