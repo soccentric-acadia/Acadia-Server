@@ -64,6 +64,37 @@ std::optional<LoginResult> AuthService::login(const std::string& username, const
         std::lock_guard lk(rate_mu_);
         const auto now = std::chrono::steady_clock::now();
 
+        // SEC-022: bound the throttle maps — prune stale entries and hard-cap
+        // their size so random usernames/IPs cannot exhaust memory.
+        auto prune_maps = [&]() {
+            static constexpr std::size_t kMaxEntries = 10000;
+            for (auto it = ip_windows_.begin(); it != ip_windows_.end();) {
+                if (now - it->second.window_start > std::chrono::minutes{5})
+                    it = ip_windows_.erase(it);
+                else
+                    ++it;
+            }
+            for (auto it = user_failures_.begin(); it != user_failures_.end();) {
+                if (it->second.locked_until < now &&
+                    (now - it->second.locked_until) > std::chrono::minutes{10})
+                    it = user_failures_.erase(it);
+                else
+                    ++it;
+            }
+            if (ip_windows_.size() > kMaxEntries) {
+                // Drop the oldest half if still oversized (cheap cap).
+                auto it = ip_windows_.begin();
+                for (std::size_t i = 0; i < kMaxEntries / 2 && it != ip_windows_.end(); ++i)
+                    it = ip_windows_.erase(it);
+            }
+            if (user_failures_.size() > kMaxEntries) {
+                auto it = user_failures_.begin();
+                for (std::size_t i = 0; i < kMaxEntries / 2 && it != user_failures_.end(); ++i)
+                    it = user_failures_.erase(it);
+            }
+        };
+        prune_maps();
+
         if (!remote_ip.empty()) {
             auto& w = ip_windows_[remote_ip];
             if (now - w.window_start > std::chrono::seconds{60}) {
