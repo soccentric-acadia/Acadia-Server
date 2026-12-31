@@ -1,5 +1,6 @@
 #include "repositories/AuditRepository.h"
 #include "db/DbClient.h"
+#include "util/Uuid.h"
 
 #include <drogon/orm/DbClient.h>
 
@@ -10,9 +11,13 @@ void AuditRepository::log(const std::string& user_id, const std::string& action,
                           const std::string& metadata_json)
 {
     auto db = db::get_db_client();
+    // BUG-008: system actors such as "system", "scheduler" and "heartbeat" are
+    // not UUIDs; binding them to a ::UUID column threw a DB error.  Treat any
+    // non-UUID actor as a system action (NULL user_id).
+    const char* actor = (!user_id.empty() && util::is_valid_uuid(user_id)) ? user_id.c_str() : nullptr;
     db->execSqlSync("INSERT INTO audit_log (user_id, action, target_type, target_id, metadata)"
                     " VALUES ($1::UUID, $2, $3, $4, $5::JSONB)",
-                    user_id.empty() ? nullptr : user_id.c_str(), action.c_str(), target_type.c_str(), target_id.c_str(),
+                    actor, action.c_str(), target_type.c_str(), target_id.c_str(),
                     metadata_json.empty() ? "{}" : metadata_json.c_str());
 }
 
