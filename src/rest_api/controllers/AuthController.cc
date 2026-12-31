@@ -60,9 +60,9 @@ void AuthController::login(const drogon::HttpRequestPtr& req, std::function<void
             cb(resp);
             return;
         }
-        auto session = req->getSession();
-        session->insert("user_id", result->user.id);
-        session->insert("role", result->user.role);
+        // SEC-010: the in-process Drogon session is no longer used for auth
+        // (AuthFilter trusts only the DB-backed session/token), so no stale
+        // role is stored here.
         // SRV-016/017: persistent, DB-backed session presented as an
         // HttpOnly + SameSite cookie that survives restarts and works across
         // instances; Secure is set when the deployment serves HTTPS
@@ -94,7 +94,8 @@ void AuthController::logout(const drogon::HttpRequestPtr& req, std::function<voi
     if (auto sc = req->getCookie(AuthService::kSessionCookie); !sc.empty()) {
         svc_.delete_session(sc);
     }
-    req->getSession()->clear();
+    if (auto session = req->getSession())
+        session->clear();
     Json::Value body_out;
     body_out["ok"] = true;
     auto json_resp = drogon::HttpResponse::newHttpJsonResponse(body_out);

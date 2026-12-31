@@ -89,17 +89,9 @@ void AuthFilter::doFilter(const drogon::HttpRequestPtr& req, drogon::FilterCallb
         }
     }
 
-    // 3. In-process Drogon session (same-request convenience path).
-    auto session = req->getSession();
-    if (session) {
-        std::string user_id = session->get<std::string>("user_id");
-        if (!user_id.empty()) {
-            req->getAttributes()->insert("user_id", user_id);
-            req->getAttributes()->insert("role", session->get<std::string>("role"));
-            nextCb();
-            return;
-        }
-    }
+    // 3. SEC-010: in-process Drogon session fallback removed — it held a
+    // stale user_id/role that was not invalidated on password change or role
+    // demotion.  Only the DB-backed session/token paths above are trusted.
 
     // Not authenticated.
     Json::Value err_body;
