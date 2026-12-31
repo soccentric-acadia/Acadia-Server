@@ -12,14 +12,18 @@ void ClientRegistry::Register(const std::string& board_id, Stream* stream)
     spdlog::info("client_registry: registered board_id={}", board_id);
 }
 
-void ClientRegistry::Unregister(const std::string& board_id)
+void ClientRegistry::Unregister(const std::string& board_id, Stream* only_if_stream)
 {
     std::lock_guard<std::mutex> lk(mu_);
     auto it = streams_.find(board_id);
-    if (it != streams_.end()) {
-        write_mu_.erase(it->second);
-        streams_.erase(it);
-    }
+    if (it == streams_.end())
+        return;
+    // BUG-081: only unregister if the current stream matches (a newer connection
+    // with the same board_id may have replaced it).
+    if (only_if_stream != nullptr && it->second != only_if_stream)
+        return;
+    write_mu_.erase(it->second);
+    streams_.erase(it);
 }
 
 bool ClientRegistry::Has(const std::string& board_id) const

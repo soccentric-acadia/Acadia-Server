@@ -421,6 +421,8 @@ void ClientServiceImpl::handle_log_batch(const acadia::stream::LogBatch& batch, 
 
     acadia::stream::ClientMessage msg;
     while (!ctx->IsCancelled() && stream->Read(&msg)) {
+        // BUG-080: a single bad message must not terminate the whole stream.
+        try {
         switch (msg.payload_case()) {
         case acadia::stream::ClientMessage::kHello: {
             const auto& hello = msg.hello();
@@ -492,6 +494,9 @@ void ClientServiceImpl::handle_log_batch(const acadia::stream::LogBatch& batch, 
             spdlog::debug("client_svc: unknown payload_case={}", msg.payload_case());
             break;
         }
+        } catch (const std::exception& e) {
+            spdlog::warn("client_svc: error handling message (payload_case={}): {}", static_cast<int>(msg.payload_case()), e.what());
+        }
     }
 
     // Close the queues and wait for writer threads to flush.
@@ -503,7 +508,7 @@ void ClientServiceImpl::handle_log_batch(const acadia::stream::LogBatch& batch, 
         log_writer_thread.join();
 
     if (registry_ && !board_id.empty())
-        registry_->Unregister(board_id);
+        registry_->Unregister(board_id, stream);
 
     spdlog::info("client_svc: stream ended (cancelled={})", ctx->IsCancelled());
     return ::grpc::Status::OK;

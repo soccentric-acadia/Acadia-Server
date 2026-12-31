@@ -25,7 +25,7 @@ class ClientRegistry
     using Stream = ::grpc::ServerReaderWriter<acadia::stream::ServerMessage, acadia::stream::ClientMessage>;
 
     void Register(const std::string& board_id, Stream* stream);
-    void Unregister(const std::string& board_id);
+    void Unregister(const std::string& board_id, Stream* only_if_stream = nullptr);
     bool Has(const std::string& board_id) const;
 
     // Board ids with a live control stream (RunDispatcher target selection).
