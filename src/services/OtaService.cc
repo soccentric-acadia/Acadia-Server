@@ -125,6 +125,10 @@ void OtaService::finalize(const std::string& id, const std::string& status, cons
 OtaUpgrade OtaService::rollback(const std::string& upgrade_id, const std::string& actor_user_id)
 {
     auto orig = get(upgrade_id);
+    // BUG-047: only a completed upgrade can be rolled back.
+    if (orig.status != "completed") {
+        throw ValidationError("only a completed upgrade can be rolled back (current: " + orig.status + ")");
+    }
     OtaUpgrade rb;
     rb.artifact_path = orig.artifact_path;
     rb.artifact_hash = orig.artifact_hash;
@@ -135,6 +139,8 @@ OtaUpgrade OtaService::rollback(const std::string& upgrade_id, const std::string
     rb.rolled_back_from = upgrade_id;
     rb.created_by = actor_user_id;
     auto saved = repo_.create(rb);
+    // BUG-047: mark the original upgrade as rolled back.
+    repo_.set_ended(upgrade_id, "rolled_back", "rolled back via " + saved.id);
     audit_repo_.log(actor_user_id, "ota.rollback.triggered", "ota_upgrade", saved.id, util::json_object({{"rolled_back_from", upgrade_id}}));
     return saved;
 }
