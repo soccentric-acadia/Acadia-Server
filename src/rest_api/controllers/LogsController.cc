@@ -212,9 +212,11 @@ void LogsController::create_bookmark(const drogon::HttpRequestPtr& req, std::fun
     cb(resp);
 }
 
-void LogsController::delete_bookmark(const drogon::HttpRequestPtr& /*req*/, std::function<void(const drogon::HttpResponsePtr&)>&& cb, std::string id)
+void LogsController::delete_bookmark(const drogon::HttpRequestPtr& req, std::function<void(const drogon::HttpResponsePtr&)>&& cb, std::string id)
 {
-    svc_.remove_bookmark(id);
+    if (invalid_uuid(id, std::function<void(const drogon::HttpResponsePtr&)>(cb))) return;
+    std::string user_id = req->getAttributes()->get<std::string>("user_id");
+    svc_.remove_bookmark(id, user_id);
     Json::Value resp;
     resp["ok"] = true;
     cb(drogon::HttpResponse::newHttpJsonResponse(resp));
@@ -244,6 +246,29 @@ void LogsController::create_view(const drogon::HttpRequestPtr& req, std::functio
     auto body = req->getJsonObject();
     std::string name = body ? (*body)["name"].asString() : "";
     std::string filters_json = body ? (*body)["filters_json"].asString() : "{}";
+    // BUG-027: validate filter JSON and require a name.
+    if (name.empty()) {
+        Json::Value err;
+        err["error"] = "name required";
+        auto r = drogon::HttpResponse::newHttpJsonResponse(err);
+        r->setStatusCode(drogon::k400BadRequest);
+        cb(r);
+        return;
+    }
+    {
+        Json::CharReaderBuilder rb;
+        Json::Value parsed;
+        std::string errs;
+        std::istringstream ss(filters_json);
+        if (!Json::parseFromStream(rb, ss, &parsed, &errs)) {
+            Json::Value err;
+            err["error"] = "filters_json must be valid JSON";
+            auto r = drogon::HttpResponse::newHttpJsonResponse(err);
+            r->setStatusCode(drogon::k400BadRequest);
+            cb(r);
+            return;
+        }
+    }
     auto sv = svc_.create_view(user_id, name, filters_json);
     Json::Value o;
     o["id"] = sv.id;

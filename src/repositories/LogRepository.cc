@@ -160,10 +160,11 @@ std::vector<LogBookmark> LogRepository::list_bookmarks(const std::string& user_i
     return out;
 }
 
-void LogRepository::remove_bookmark(const std::string& id)
+void LogRepository::remove_bookmark(const std::string& id, const std::string& user_id)
 {
     auto db = db::get_db_client();
-    db->execSqlSync("DELETE FROM log_bookmarks WHERE id=$1::UUID", id.c_str());
+    // BUG-027: enforce ownership so a user cannot delete another user's bookmark.
+    db->execSqlSync("DELETE FROM log_bookmarks WHERE id=$1::UUID AND user_id=$2::UUID", id.c_str(), user_id.c_str());
 }
 
 SavedLogView LogRepository::create_view(const std::string& user_id, const std::string& name, const std::string& filters_json)
