@@ -22,6 +22,7 @@
 
 #include <cstdlib>
 #include <ctime>
+#include <algorithm>
 #include <filesystem>
 #include <fstream>
 #include <sstream>
@@ -198,9 +199,27 @@ void BackupController::run_backup(std::function<void(const drogon::HttpResponseP
         }
 
         auto size = std::filesystem::file_size(out_path, ec);
+        // BUG-069: prune old backups (keep the most recent 10) to bound disk use.
+        try {
+            std::vector<std::filesystem::directory_entry> backups;
+            for (const auto& de : std::filesystem::directory_iterator(dir)) {
+                if (de.is_regular_file() && de.path().filename().string().rfind("acadia-backup-", 0) == 0)
+                    backups.push_back(de);
+            }
+            std::sort(backups.begin(), backups.end(), [](const auto& a, const auto& b) {
+                return a.path().filename().string() > b.path().filename().string();
+            });
+            static constexpr std::size_t kKeep = 10;
+            for (std::size_t i = kKeep; i < backups.size(); ++i) {
+                std::error_code prune_ec;
+                std::filesystem::remove(backups[i].path(), prune_ec);
+            }
+        } catch (const std::exception&) {
+        }
         Json::Value body;
         body["status"] = "ok";
-        body["file"] = out_path;
+        // BUG-069: do not disclose the server filesystem path.
+        body["filename"] = std::filesystem::path(out_path).filename().string();
         body["bytes"] = static_cast<Json::Value::Int64>(ec ? 0 : size);
         auto resp = drogon::HttpResponse::newHttpJsonResponse(body);
         resp->setStatusCode(drogon::k200OK);

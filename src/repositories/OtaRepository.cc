@@ -59,14 +59,17 @@ std::optional<OtaUpgrade> OtaRepository::find_by_id(const std::string& id)
     return row_to_ota(rows[0]);
 }
 
-std::vector<OtaUpgrade> OtaRepository::list()
+std::vector<OtaUpgrade> OtaRepository::list(int limit, int offset)
 {
     auto db = db::get_db_client();
+    if (limit < 0) limit = 0;
+    if (limit > 1000) limit = 1000;
+    if (offset < 0) offset = 0;
     auto rows = db->execSqlSync("SELECT id,  board_id,  artifact_path,  artifact_hash,  artifact_size, "
                                 "  from_version,  to_version,  status,  progress, "
                                 "  started_at::TEXT,  ended_at::TEXT,  error_message, "
                                 "  rolled_back_from::TEXT,  created_at::TEXT,  created_by::TEXT"
-                                " FROM ota_upgrades ORDER BY created_at DESC");
+                                " FROM ota_upgrades ORDER BY created_at DESC LIMIT $1 OFFSET $2", limit, offset);
     std::vector<OtaUpgrade> out;
     for (const auto& r : rows)
         out.push_back(row_to_ota(r));
@@ -109,6 +112,12 @@ void OtaRepository::set_board(const std::string& id, const std::string& board_id
 {
     auto db = db::get_db_client();
     db->execSqlSync("UPDATE ota_upgrades SET board_id=$1 WHERE id=$2::UUID", board_id.c_str(), id.c_str());
+}
+
+void OtaRepository::remove(const std::string& id)
+{
+    auto db = db::get_db_client();
+    db->execSqlSync("DELETE FROM ota_upgrades WHERE id=$1::UUID", id.c_str());
 }
 
 } // namespace acadia

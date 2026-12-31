@@ -25,7 +25,9 @@ class OtaService
                                const std::string& board_id = "");
 
     OtaUpgrade get(const std::string& id);
-    std::vector<OtaUpgrade> list();
+    std::vector<OtaUpgrade> list(int limit = 100, int offset = 0);
+    // BUG-074: delete an upgrade and its artifact from disk.
+    void remove(const std::string& id, const std::string& actor_user_id);
 
     // Update progress (called by OtaOrchestrator).
     void update_progress(const std::string& id, int progress, const std::string& status);

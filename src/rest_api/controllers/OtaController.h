@@ -17,6 +17,7 @@ class OtaController : public drogon::HttpController<OtaController, false>
     ADD_METHOD_TO(OtaController::upload, "/api/v1/ota/upload", "AuthFilter", drogon::Post);
     ADD_METHOD_TO(OtaController::trigger, "/api/v1/ota/{id}/trigger", "AuthFilter", drogon::Post);
     ADD_METHOD_TO(OtaController::rollback, "/api/v1/ota/{id}/rollback", "AuthFilter", drogon::Post);
+    ADD_METHOD_TO(OtaController::remove, "/api/v1/ota/{id}", "AuthFilter", drogon::Delete);
     METHOD_LIST_END
 
     void list(const drogon::HttpRequestPtr&, std::function<void(const drogon::HttpResponsePtr&)>&&);
@@ -24,6 +25,7 @@ class OtaController : public drogon::HttpController<OtaController, false>
     void upload(const drogon::HttpRequestPtr&, std::function<void(const drogon::HttpResponsePtr&)>&&);
     void trigger(const drogon::HttpRequestPtr&, std::function<void(const drogon::HttpResponsePtr&)>&&, std::string id);
     void rollback(const drogon::HttpRequestPtr&, std::function<void(const drogon::HttpResponsePtr&)>&&, std::string id);
+    void remove(const drogon::HttpRequestPtr&, std::function<void(const drogon::HttpResponsePtr&)>&&, std::string id);
 
   private:
     OtaService& svc_;

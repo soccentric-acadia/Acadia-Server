@@ -64,9 +64,12 @@ static Json::Value ota_to_json(const OtaUpgrade& u)
     return v;
 }
 
-void OtaController::list(const drogon::HttpRequestPtr& /*req*/, std::function<void(const drogon::HttpResponsePtr&)>&& cb)
+void OtaController::list(const drogon::HttpRequestPtr& req, std::function<void(const drogon::HttpResponsePtr&)>&& cb)
 {
-    auto upgrades = svc_.list();
+    // BUG-074: paginate.
+    int limit = parse_int_param(req->getParameter("limit"), 100, 0, 1000);
+    int offset = parse_int_param(req->getParameter("offset"), 0, 0, 1000000);
+    auto upgrades = svc_.list(limit, offset);
     Json::Value arr{Json::arrayValue};
     for (const auto& u : upgrades)
         arr.append(ota_to_json(u));
@@ -184,6 +187,23 @@ void OtaController::upload(const drogon::HttpRequestPtr& req, std::function<void
         auto resp = drogon::HttpResponse::newHttpJsonResponse(err);
         resp->setStatusCode(drogon::k400BadRequest);
         cb(resp);
+    }
+}
+
+void OtaController::remove(const drogon::HttpRequestPtr& req, std::function<void(const drogon::HttpResponsePtr&)>&& cb, std::string id)
+{
+    if (invalid_uuid(id, std::function<void(const drogon::HttpResponsePtr&)>(cb))) return;
+    if (denied(req, std::move(cb)))
+        return;
+    std::string user_id = req->getAttributes()->get<std::string>("user_id");
+    try {
+        svc_.remove(id, user_id);
+        Json::Value resp; resp["ok"] = true;
+        cb(drogon::HttpResponse::newHttpJsonResponse(resp));
+    }
+    catch (const NotFoundError& e) {
+        Json::Value err; err["error"] = e.what();
+        auto r = drogon::HttpResponse::newHttpJsonResponse(err); r->setStatusCode(drogon::k404NotFound); cb(r);
     }
 }
 

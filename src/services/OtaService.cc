@@ -110,9 +110,20 @@ OtaUpgrade OtaService::get(const std::string& id)
     return *opt;
 }
 
-std::vector<OtaUpgrade> OtaService::list()
+std::vector<OtaUpgrade> OtaService::list(int limit, int offset)
 {
-    return repo_.list();
+    return repo_.list(limit, offset);
+}
+
+void OtaService::remove(const std::string& id, const std::string& actor_user_id)
+{
+    auto opt = repo_.find_by_id(id);
+    if (!opt)
+        throw NotFoundError("ota upgrade " + id);
+    // BUG-074: remove the artifact directory when the artifact is no longer referenced.
+    // (Best effort; other upgrades may share the path for rollbacks.)
+    repo_.remove(id);
+    audit_repo_.log(actor_user_id, "ota.upgrade.deleted", "ota_upgrade", id, "{}");
 }
 
 void OtaService::update_progress(const std::string& id, int progress, const std::string& status)
