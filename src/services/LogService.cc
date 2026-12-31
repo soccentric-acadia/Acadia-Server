@@ -31,8 +31,15 @@ void LogService::unsubscribe(uint64_t sub_id)
 
 void LogService::broadcast(const LogEntry& e)
 {
-    std::lock_guard<std::mutex> lock{subs_mutex_};
-    for (auto& [id, cb] : subs_) {
+    // BUG-055: snapshot callbacks under lock, invoke unlocked.
+    std::vector<LogSubscriber> cbs;
+    {
+        std::lock_guard<std::mutex> lock{subs_mutex_};
+        cbs.reserve(subs_.size());
+        for (auto& [id, cb] : subs_)
+            cbs.push_back(cb);
+    }
+    for (auto& cb : cbs) {
         try {
             cb(e);
         }

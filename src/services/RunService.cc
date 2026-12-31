@@ -244,18 +244,27 @@ void RunService::unsubscribe_results(uint64_t sub_id)
 
 void RunService::broadcast_result(const std::string& run_id, const Result& r)
 {
-    std::lock_guard<std::mutex> lock{subs_mutex_};
-    auto it = run_subs_.find(run_id);
-    if (it == run_subs_.end())
-        return;
-    for (uint64_t sub_id : it->second) {
-        auto sit = subs_.find(sub_id);
-        if (sit != subs_.end()) {
-            try {
-                sit->second(r);
-            }
-            catch (...) {
-            }
+    // BUG-055: snapshot the callbacks under the lock and invoke them unlocked
+    // so a slow subscriber (or one that unsubscribes) cannot stall/deadlock
+    // all broadcasts.
+    std::vector<ResultSubscriber> cbs;
+    {
+        std::lock_guard<std::mutex> lock{subs_mutex_};
+        auto it = run_subs_.find(run_id);
+        if (it == run_subs_.end())
+            return;
+        cbs.reserve(it->second.size());
+        for (uint64_t sub_id : it->second) {
+            auto sit = subs_.find(sub_id);
+            if (sit != subs_.end())
+                cbs.push_back(sit->second);
+        }
+    }
+    for (auto& cb : cbs) {
+        try {
+            cb(r);
+        }
+        catch (...) {
         }
     }
 }
