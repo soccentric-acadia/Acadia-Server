@@ -99,14 +99,23 @@ void configure_drogon_app(const Settings& settings, AuthService& auth_svc, RunSe
                                const drogon::HttpResponsePtr& resp) {
         const std::string origin = req->getHeader("Origin");
         if (origin.empty()) return;
-        bool ok = false;
+        // SEC-018: never reflect an arbitrary Origin when credentials are
+        // enabled.  Only exact allowlist matches get CORS headers; '*' is
+        // honoured only without Allow-Credentials.
+        bool exact = false;
+        bool wildcard = false;
         for (const auto& a : allowed) {
-            if (a == "*" || a == origin) { ok = true; break; }
+            if (a == "*") wildcard = true;
+            else if (a == origin) { exact = true; break; }
         }
-        if (!ok) return;
-        resp->addHeader("Access-Control-Allow-Origin", origin);
-        resp->addHeader("Access-Control-Allow-Credentials", "true");
-        resp->addHeader("Vary", "Origin");
+        if (exact) {
+            resp->addHeader("Access-Control-Allow-Origin", origin);
+            resp->addHeader("Access-Control-Allow-Credentials", "true");
+            resp->addHeader("Vary", "Origin");
+        } else if (wildcard) {
+            resp->addHeader("Access-Control-Allow-Origin", "*");
+            resp->addHeader("Vary", "Origin");
+        }
     };
 
     app.registerPreRoutingAdvice(
@@ -127,7 +136,16 @@ void configure_drogon_app(const Settings& settings, AuthService& auth_svc, RunSe
         });
     app.registerPostHandlingAdvice(
         [add_cors](const drogon::HttpRequestPtr& req,
-                   const drogon::HttpResponsePtr& resp) { add_cors(req, resp); });
+                   const drogon::HttpResponsePtr& resp) {
+            add_cors(req, resp);
+            // SEC-019: baseline security response headers.
+            resp->addHeader("X-Content-Type-Options", "nosniff");
+            resp->addHeader("X-Frame-Options", "DENY");
+            resp->addHeader("Referrer-Policy", "no-referrer");
+            if (req && req->getHeader("X-Forwarded-Proto") == "https") {
+                resp->addHeader("Strict-Transport-Security", "max-age=31536000; includeSubDomains");
+            }
+        });
 
     spdlog::info("Drogon configured: {}:{} threads={}", host, port, threads);
 }
