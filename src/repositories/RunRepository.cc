@@ -182,4 +182,25 @@ void RunRepository::remove(const std::string& id)
     db->execSqlSync("DELETE FROM runs WHERE id=$1::UUID", id.c_str());
 }
 
+bool RunRepository::set_status_if(const std::string& id, const std::string& status, const std::string& allowed_from,
+                                  const std::string& error_message)
+{
+    auto db = db::get_db_client();
+    // allowed_from is a comma-separated list of statuses (from a fixed set).
+    auto rows = db->execSqlSync(
+        "UPDATE runs SET status=$1, error_message=NULLIF($2,'') "
+        "WHERE id=$3::UUID AND status = ANY(string_to_array($4, ',')::text[]) RETURNING id",
+        status.c_str(), error_message.c_str(), id.c_str(), allowed_from.c_str());
+    return !rows.empty();
+}
+
+bool RunRepository::remove_if_terminal(const std::string& id)
+{
+    auto db = db::get_db_client();
+    auto rows = db->execSqlSync(
+        "DELETE FROM runs WHERE id=$1::UUID AND status IN ('completed','failed','cancelled') RETURNING id",
+        id.c_str());
+    return !rows.empty();
+}
+
 } // namespace acadia

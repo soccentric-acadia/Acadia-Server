@@ -111,7 +111,12 @@ std::string RunService::module_badge(const RunModuleSummary& s, bool module_enab
 
 void RunService::complete_run(const std::string& run_id, const std::string& status, const std::string& error)
 {
-    run_repo_.set_ended(run_id, status, error);
+    // BUG-038: do not overwrite an already-terminal status (e.g. a late terminal
+    // batch must not resurrect a cancelled run).
+    if (!run_repo_.set_status_if(run_id, status, "queued,running,paused", error)) {
+        spdlog::warn("run: complete_run ignored for {} — not in an active state", run_id);
+        return;
+    }
     audit_repo_.log("", "run." + status, "run", run_id, error.empty() ? "{}" : util::json_object({{"error", error}}));
     spdlog::info("run: {} id={}", status, run_id);
 
@@ -139,7 +144,10 @@ void RunService::set_control_handler(std::function<void(const std::string&, cons
 
 void RunService::cancel_run(const std::string& run_id, const std::string& actor_user_id)
 {
-    run_repo_.update_status(run_id, "cancelled");
+    // BUG-028: only queued/running/paused runs may be cancelled.
+    if (!run_repo_.set_status_if(run_id, "cancelled", "queued,running,paused")) {
+        throw ValidationError("run cannot be cancelled in its current state: " + run_id);
+    }
     audit_repo_.log(actor_user_id, "run.cancelled", "run", run_id, "{}");
     // SRV-033: also stop the run on the device.
     if (control_handler_) control_handler_("stop", run_id);
@@ -147,7 +155,10 @@ void RunService::cancel_run(const std::string& run_id, const std::string& actor_
 
 void RunService::pause_run(const std::string& run_id, const std::string& actor_user_id)
 {
-    run_repo_.update_status(run_id, "paused");
+    // BUG-028: only a running run can be paused.
+    if (!run_repo_.set_status_if(run_id, "paused", "running")) {
+        throw ValidationError("run cannot be paused in its current state: " + run_id);
+    }
     audit_repo_.log(actor_user_id, "run.paused", "run", run_id, "{}");
     // SRV-033: also pause the run on the device.
     if (control_handler_) control_handler_("pause", run_id);
@@ -155,7 +166,10 @@ void RunService::pause_run(const std::string& run_id, const std::string& actor_u
 
 void RunService::resume_run(const std::string& run_id, const std::string& actor_user_id)
 {
-    run_repo_.update_status(run_id, "running");
+    // BUG-028: only a paused run can be resumed.
+    if (!run_repo_.set_status_if(run_id, "running", "paused")) {
+        throw ValidationError("run cannot be resumed in its current state: " + run_id);
+    }
     audit_repo_.log(actor_user_id, "run.resumed", "run", run_id, "{}");
     // SRV-033: also resume the run on the device.
     if (control_handler_) control_handler_("resume", run_id);
@@ -249,7 +263,10 @@ void RunService::set_baseline(const std::string& run_id, const std::string& acto
 
 void RunService::delete_run(const std::string& run_id, const std::string& actor_user_id)
 {
-    run_repo_.remove(run_id);
+    // BUG-029: only terminal runs may be deleted; 404-style error otherwise.
+    if (!run_repo_.remove_if_terminal(run_id)) {
+        throw NotFoundError("run " + run_id + " (or it is not in a terminal state)");
+    }
     audit_repo_.log(actor_user_id, "run.deleted", "run", run_id, "{}");
 }
 

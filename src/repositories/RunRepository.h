@@ -45,6 +45,13 @@ class RunRepository
     std::optional<Run> find_by_id(const std::string& id);
     std::vector<Run> list(const RunFilter& f);
     void update_status(const std::string& id, const std::string& status, const std::string& error_message = "");
+    // BUG-028: conditional transition — updates only if current status is in
+    // `allowed_from`; returns true when a row was updated.
+    bool set_status_if(const std::string& id, const std::string& status, const std::string& allowed_from,
+                       const std::string& error_message = "");
+    // BUG-029: conditional delete for terminal runs only; returns true if a row
+    // was deleted.
+    bool remove_if_terminal(const std::string& id);
     void set_started(const std::string& id);
     void set_ended(const std::string& id, const std::string& status, const std::string& error_message = "");
     void update_notes(const std::string& id, const std::string& notes);

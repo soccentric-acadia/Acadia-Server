@@ -271,10 +271,19 @@ void RunsController::cancel(const drogon::HttpRequestPtr& req, std::function<voi
         return;
 
     std::string user_id = req->getAttributes()->get<std::string>("user_id");
-    svc_.cancel_run(id, user_id);
-    Json::Value resp;
-    resp["ok"] = true;
-    cb(drogon::HttpResponse::newHttpJsonResponse(resp));
+    try {
+        svc_.cancel_run(id, user_id);
+        Json::Value resp;
+        resp["ok"] = true;
+        cb(drogon::HttpResponse::newHttpJsonResponse(resp));
+    }
+    catch (const ValidationError& e) {
+        Json::Value err;
+        err["error"] = e.what();
+        auto resp = drogon::HttpResponse::newHttpJsonResponse(err);
+        resp->setStatusCode(drogon::k409Conflict);
+        cb(resp);
+    }
 }
 
 void RunsController::pause(const drogon::HttpRequestPtr& req, std::function<void(const drogon::HttpResponsePtr&)>&& cb, std::string id)
@@ -284,10 +293,19 @@ void RunsController::pause(const drogon::HttpRequestPtr& req, std::function<void
     if (forbidden(req, std::move(cb), {"admin", "operator"}))
         return;
     std::string user_id = req->getAttributes()->get<std::string>("user_id");
-    svc_.pause_run(id, user_id);
-    Json::Value resp;
-    resp["ok"] = true;
-    cb(drogon::HttpResponse::newHttpJsonResponse(resp));
+    try {
+        svc_.pause_run(id, user_id);
+        Json::Value resp;
+        resp["ok"] = true;
+        cb(drogon::HttpResponse::newHttpJsonResponse(resp));
+    }
+    catch (const ValidationError& e) {
+        Json::Value err;
+        err["error"] = e.what();
+        auto resp = drogon::HttpResponse::newHttpJsonResponse(err);
+        resp->setStatusCode(drogon::k409Conflict);
+        cb(resp);
+    }
 }
 
 void RunsController::resume(const drogon::HttpRequestPtr& req, std::function<void(const drogon::HttpResponsePtr&)>&& cb, std::string id)
@@ -297,10 +315,19 @@ void RunsController::resume(const drogon::HttpRequestPtr& req, std::function<voi
     if (forbidden(req, std::move(cb), {"admin", "operator"}))
         return;
     std::string user_id = req->getAttributes()->get<std::string>("user_id");
-    svc_.resume_run(id, user_id);
-    Json::Value resp;
-    resp["ok"] = true;
-    cb(drogon::HttpResponse::newHttpJsonResponse(resp));
+    try {
+        svc_.resume_run(id, user_id);
+        Json::Value resp;
+        resp["ok"] = true;
+        cb(drogon::HttpResponse::newHttpJsonResponse(resp));
+    }
+    catch (const ValidationError& e) {
+        Json::Value err;
+        err["error"] = e.what();
+        auto resp = drogon::HttpResponse::newHttpJsonResponse(err);
+        resp->setStatusCode(drogon::k409Conflict);
+        cb(resp);
+    }
 }
 
 void RunsController::results(const drogon::HttpRequestPtr& req, std::function<void(const drogon::HttpResponsePtr&)>&& cb, std::string id)
