@@ -345,13 +345,23 @@ std::vector<CompareEntry> ResultRepository::find_for_compare(const std::string& 
                                 "    a.last_status   AS run_a_status,"
                                 "    b.last_status   AS run_b_status,"
                                 "    COALESCE(a.last_severity, 0::SMALLINT) AS run_a_severity,"
-                                "    COALESCE(b.last_severity, 0::SMALLINT) AS run_b_severity"
+                                "    COALESCE(b.last_severity, 0::SMALLINT) AS run_b_severity,"
+                                "    a.metrics::TEXT AS run_a_metrics,"
+                                "    b.metrics::TEXT AS run_b_metrics"
                                 " FROM"
-                                "    (SELECT module_id, test_id, last_status, last_severity"
-                                "     FROM run_summaries WHERE run_id = $1::UUID) a"
+                                "    (SELECT module_id, test_id, last_status, last_severity,"
+                                "            (SELECT r.metrics FROM results r"
+                                "             WHERE r.run_id = s.run_id AND r.module_id = s.module_id"
+                                "               AND r.test_id = s.test_id AND r.parent_id IS NULL"
+                                "             ORDER BY r.timestamp DESC LIMIT 1) AS metrics"
+                                "     FROM run_summaries s WHERE run_id = $1::UUID) a"
                                 " FULL OUTER JOIN"
-                                "    (SELECT module_id, test_id, last_status, last_severity"
-                                "     FROM run_summaries WHERE run_id = $2::UUID) b"
+                                "    (SELECT module_id, test_id, last_status, last_severity,"
+                                "            (SELECT r.metrics FROM results r"
+                                "             WHERE r.run_id = s.run_id AND r.module_id = s.module_id"
+                                "               AND r.test_id = s.test_id AND r.parent_id IS NULL"
+                                "             ORDER BY r.timestamp DESC LIMIT 1) AS metrics"
+                                "     FROM run_summaries s WHERE run_id = $2::UUID) b"
                                 " USING (module_id, test_id)"
                                 " ORDER BY module_id, test_id",
                                 run_a.c_str(), run_b.c_str());
@@ -369,6 +379,9 @@ std::vector<CompareEntry> ResultRepository::find_for_compare(const std::string& 
             e.run_b_status = r["run_b_status"].as<int16_t>();
         e.run_a_severity = r["run_a_severity"].as<int16_t>();
         e.run_b_severity = r["run_b_severity"].as<int16_t>();
+        // BUG-025: populate metrics JSON so metric drift can be classified.
+        e.run_a_metrics_json = r["run_a_metrics"].isNull() ? "" : r["run_a_metrics"].as<std::string>();
+        e.run_b_metrics_json = r["run_b_metrics"].isNull() ? "" : r["run_b_metrics"].as<std::string>();
         out.push_back(e);
     }
     return out;

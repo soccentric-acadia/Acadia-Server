@@ -47,10 +47,14 @@ std::string CompareService::classify(const CompareEntry& raw, double drift_pct_t
         if (ta == "double" || ta == "int") {
             double da = va["value"].asDouble();
             double db = vb["value"].asDouble();
+            // BUG-025: handle near-zero baselines — a relative percentage is
+            // meaningless there, so fall back to an absolute difference check.
             if (std::abs(da) > 1e-15) {
                 double pct = std::abs((db - da) / da) * 100.0;
                 if (pct > drift_pct_threshold)
                     return "drifted";
+            } else if (std::abs(db - da) > 1e-9) {
+                return "drifted";
             }
         }
     }
