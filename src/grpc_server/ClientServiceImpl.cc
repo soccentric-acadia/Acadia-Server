@@ -108,6 +108,7 @@ void ClientServiceImpl::handle_result_batch(const acadia::stream::TestResultBatc
         work.run_id = batch.run_id();
         work.batch_seq = batch.batch_seq();
         work.terminal = batch.terminal();
+        work.terminal_state = static_cast<int>(batch.state());
         work.rejected = true;
         if (queue.enqueue(std::move(work)))
             batch_pending[batch_key] = 1;
@@ -159,6 +160,7 @@ void ClientServiceImpl::handle_result_batch(const acadia::stream::TestResultBatc
         work.mode = mode;
         work.batch_seq = batch.batch_seq();
         work.terminal = batch.terminal();
+        work.terminal_state = static_cast<int>(batch.state());
         work.tr = std::move(tr);
 
         // Task 89: saturation propagates rather than silently dropping.
@@ -185,6 +187,7 @@ void ClientServiceImpl::handle_result_batch(const acadia::stream::TestResultBatc
         work.mode = mode;
         work.batch_seq = batch.batch_seq();
         work.terminal = batch.terminal();
+        work.terminal_state = static_cast<int>(batch.state());
         work.rejected = true;
         if (queue.enqueue(std::move(work)))
             batch_pending[batch_key] = 1;
@@ -404,9 +407,20 @@ void ClientServiceImpl::handle_log_batch(const acadia::stream::LogBatch& batch, 
                     std::lock_guard<std::mutex> tlk(ack_mu);
                     is_terminal = terminal_batches.erase(key) > 0;
                 }
+                const int terminal_state = work->terminal_state;
                 if (is_terminal) {
-                    spdlog::info("client_svc: terminal batch persisted run_id={}", work->run_id);
-                    run_svc_.complete_run(work->run_id, "completed");
+                    // IVV-021: the terminal batch carries the client's real
+                    // run state. FAILED -> failed, CANCELLED -> cancelled,
+                    // otherwise completed. Never record a failed or aborted
+                    // run as completed.
+                    const auto state = static_cast<acadia::stream::RunState>(terminal_state);
+                    std::string final_status = "completed";
+                    if (state == acadia::stream::FAILED) final_status = "failed";
+                    else if (state == acadia::stream::CANCELLED) final_status = "cancelled";
+                    spdlog::info("client_svc: terminal batch persisted run_id={} state={} -> {}",
+                                 work->run_id, acadia::stream::RunState_Name(state), final_status);
+                    run_svc_.complete_run(work->run_id, final_status,
+                                          final_status == "completed" ? "" : std::string("terminal batch state ") + acadia::stream::RunState_Name(state));
                 }
                 acadia::stream::ServerMessage ack_msg;
                 auto* ack = ack_msg.mutable_batch_ack();

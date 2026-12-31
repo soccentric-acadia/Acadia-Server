@@ -5,6 +5,7 @@ Notable changes to this repository, newest first.
 ## Unreleased
 
 - Add the proprietary license notice, contributing guide, security policy and this changelog.
+- ingest: map terminal batch RunState to run status (FAILED -> failed, CANCELLED -> cancelled) instead of always completed (IVV-021)
 
 ## 2026-12-27
 
