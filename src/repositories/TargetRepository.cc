@@ -82,6 +82,30 @@ void TargetRepository::update_inventory(const std::string& id, const std::string
     db->execSqlSync("UPDATE board SET hal_module_inventory=$1::JSONB WHERE id=$2::UUID", inventory_json.c_str(), id.c_str());
 }
 
+void TargetRepository::update_versions(const std::string& id, const std::string& os_version,
+                                       const std::string& hal_version, const std::string& client_version)
+{
+    auto db = db::get_db_client();
+    db->execSqlSync("UPDATE board SET os_version=NULLIF($1,''), hal_version=NULLIF($2,''), "
+                    "client_version=NULLIF($3,'') WHERE id=$4::UUID",
+                    os_version.c_str(), hal_version.c_str(), client_version.c_str(), id.c_str());
+}
+
+void TargetRepository::update_by_id(const Board& b)
+{
+    auto db = db::get_db_client();
+    db->execSqlSync("UPDATE board SET "
+                    "name=COALESCE(NULLIF($1,''), name), "
+                    "hostname=COALESCE(NULLIF($2,''), hostname), "
+                    "model=COALESCE(NULLIF($3,''), model), "
+                    "os_version=COALESCE(NULLIF($4,''), os_version), "
+                    "hal_version=COALESCE(NULLIF($5,''), hal_version), "
+                    "client_version=COALESCE(NULLIF($6,''), client_version) "
+                    "WHERE id=$7::UUID",
+                    b.name.c_str(), b.hostname.c_str(), b.model.c_str(), b.os_version.c_str(),
+                    b.hal_version.c_str(), b.client_version.c_str(), b.id.c_str());
+}
+
 void TargetRepository::remove()
 {
     auto db = db::get_db_client();

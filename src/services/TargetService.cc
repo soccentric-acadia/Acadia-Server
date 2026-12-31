@@ -25,6 +25,17 @@ void TargetService::update_board(const Board& b, const std::string& actor_user_i
     audit_repo_.log(actor_user_id, "board.updated", "board", b.id, "{}");
 }
 
+void TargetService::update_board_by_id(const Board& b, const std::string& actor_user_id)
+{
+    target_repo_.update_by_id(b);
+    audit_repo_.log(actor_user_id, "board.updated", "board", b.id, "{}");
+}
+
+void TargetService::update_versions(const std::string& id, const std::string& os, const std::string& hal, const std::string& client)
+{
+    target_repo_.update_versions(id, os, hal, client);
+}
+
 void TargetService::heartbeat(const std::string& board_id, const std::string& status)
 {
     target_repo_.heartbeat(board_id, status);

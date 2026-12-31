@@ -40,6 +40,13 @@ class TargetRepository
     // Update hal_module_inventory.
     void update_inventory(const std::string& id, const std::string& inventory_json);
 
+    // BUG-038: partial update of version fields only (used by heartbeat),
+    // preserving name/hostname/tags.
+    void update_versions(const std::string& id, const std::string& os_version,
+                         const std::string& hal_version, const std::string& client_version);
+    // BUG-038: update a board by id with full field set (non-empty fields only).
+    void update_by_id(const Board& b);
+
     // Remove the board record.
     void remove();
 };

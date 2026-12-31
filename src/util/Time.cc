@@ -38,7 +38,8 @@ TimePoint parse_iso8601(const std::string& s)
     ss >> std::get_time(&tm, "%Y-%m-%dT%H:%M:%SZ");
     if (ss.fail())
         return Clock::from_time_t(0);
-    return Clock::from_time_t(std::mktime(&tm));
+    // BUG-101: the format is UTC ('Z'); use timegm, not local-time mktime.
+    return Clock::from_time_t(timegm(&tm));
 }
 
 } // namespace acadia::util
