@@ -9,6 +9,7 @@
 
 #include <cctype>
 #include <chrono>
+#include <thread>
 #include <mutex>
 #include <stdexcept>
 
@@ -227,7 +228,11 @@ std::optional<std::string> AuthService::authenticate_token(const std::string& pl
     auto token_opt = token_repo_.find_by_hash(hash); // expiry filtered in SQL (SRV-013)
     if (!token_opt)
         return std::nullopt;
-    token_repo_.touch(token_opt->id); // debounced (SRV-014)
+    // BUG-097: defer the last_used_at write off the request thread.
+    const std::string tid = token_opt->id;
+    std::thread([tid] {
+        try { ApiTokenRepository repo; repo.touch(tid); } catch (...) {}
+    }).detach();
     return token_opt->user_id;
 }
 
@@ -239,7 +244,11 @@ std::optional<AuthService::TokenAuth> AuthService::authenticate_token_scoped(con
     auto token_opt = token_repo_.find_by_hash(hash);
     if (!token_opt)
         return std::nullopt;
-    token_repo_.touch(token_opt->id);
+    // BUG-097: defer touch off the request path.
+    const std::string tid = token_opt->id;
+    std::thread([tid] {
+        try { ApiTokenRepository repo; repo.touch(tid); } catch (...) {}
+    }).detach();
     TokenAuth out;
     out.user_id = token_opt->user_id;
     out.scopes = token_opt->scopes;
