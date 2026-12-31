@@ -422,6 +422,7 @@ struct RunSseCtx
     std::mutex mtx;
     std::condition_variable cv;
     std::queue<std::string> msgs; // ready-to-send SSE lines
+    std::string pending;          // BUG-059: remainder of a partially-sent message
     bool done{false};
 };
 } // namespace
@@ -469,6 +470,13 @@ void RunsController::events(const drogon::HttpRequestPtr& /*req*/, std::function
     auto resp = drogon::HttpResponse::newStreamResponse(
         [ctx, sub_id_captured = sub_id, &svc = svc_](char* buf, std::size_t len) mutable -> std::size_t {
             std::unique_lock lk(ctx->mtx);
+            // BUG-059: flush any remainder of a previously-partial message first.
+            if (!ctx->pending.empty()) {
+                std::size_t n = std::min(ctx->pending.size(), len);
+                std::memcpy(buf, ctx->pending.data(), n);
+                ctx->pending.erase(0, n);
+                return n;
+            }
             // Wait up to 20 s for new data; send keepalive comment on timeout.
             ctx->cv.wait_for(lk, std::chrono::seconds(20), [&] { return !ctx->msgs.empty() || ctx->done; });
             if (ctx->msgs.empty()) {
@@ -482,11 +490,12 @@ void RunsController::events(const drogon::HttpRequestPtr& /*req*/, std::function
                 std::memcpy(buf, ka, n);
                 return n;
             }
-            std::string msg = std::move(ctx->msgs.front());
+            ctx->pending = std::move(ctx->msgs.front());
             ctx->msgs.pop();
             lk.unlock();
-            std::size_t n = std::min(msg.size(), len);
-            std::memcpy(buf, msg.data(), n);
+            std::size_t n = std::min(ctx->pending.size(), len);
+            std::memcpy(buf, ctx->pending.data(), n);
+            ctx->pending.erase(0, n);
             return n;
         },
         /*attachmentFileName=*/"", drogon::CT_CUSTOM, "text/event-stream");
