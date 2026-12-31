@@ -111,9 +111,15 @@ Settings load_settings()
     // stream); when set, every ClientService stream must present it in the
     // `x-acadia-stream-token` metadata key.
     s.auth.stream_token = env_str("ACADIA_STREAM_TOKEN", "");
+    s.auth.allow_open_stream = env_bool("ACADIA_ALLOW_OPEN_STREAM", false);
 
     if (s.auth.session_secret.size() < 32) {
         throw std::runtime_error("ACADIA_SESSION_SECRET must be set and at least 32 characters long");
+    }
+    // SEC-014: the board control plane (ClientService) must be authenticated
+    // unless an operator explicitly opts into the insecure dev/bench mode.
+    if (s.auth.stream_token.empty() && !s.auth.allow_open_stream) {
+        throw std::runtime_error("ACADIA_STREAM_TOKEN must be set (or set ACADIA_ALLOW_OPEN_STREAM=1 for dev/bench only)");
     }
 
     // SMTP
