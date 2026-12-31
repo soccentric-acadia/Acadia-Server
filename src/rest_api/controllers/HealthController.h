@@ -14,6 +14,7 @@ class HealthController : public drogon::HttpController<HealthController, false>
     // SRV-052: standardized surfaces (anonymous — liveness/readiness probes).
     ADD_METHOD_TO(HealthController::livez, "/healthz", drogon::Get);
     ADD_METHOD_TO(HealthController::ready, "/readyz", drogon::Get);
+    ADD_METHOD_TO(HealthController::metrics, "/metrics", drogon::Get);
     METHOD_LIST_END
 
     void get(const drogon::HttpRequestPtr& req, std::function<void(const drogon::HttpResponsePtr&)>&& cb);
@@ -23,6 +24,8 @@ class HealthController : public drogon::HttpController<HealthController, false>
     void ready(const drogon::HttpRequestPtr& req, std::function<void(const drogon::HttpResponsePtr&)>&& cb);
 
     void openapi(const drogon::HttpRequestPtr& req, std::function<void(const drogon::HttpResponsePtr&)>&& cb);
+
+    void metrics(const drogon::HttpRequestPtr& req, std::function<void(const drogon::HttpResponsePtr&)>&& cb);
 };
 
 } // namespace acadia::rest

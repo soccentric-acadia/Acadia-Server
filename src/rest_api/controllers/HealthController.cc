@@ -4,6 +4,7 @@
 #include <drogon/HttpResponse.h>
 #include <fmt/format.h>
 #include <json/json.h>
+#include <sstream>
 #include <spdlog/spdlog.h>
 
 namespace acadia::rest
@@ -48,6 +49,22 @@ void HealthController::ready(const drogon::HttpRequestPtr& /*req*/, std::functio
     auto resp_msg = drogon::HttpResponse::newHttpJsonResponse(resp);
     resp_msg->setStatusCode(ready ? drogon::k200OK : drogon::k503ServiceUnavailable);
     cb(std::move(resp_msg));
+}
+
+void HealthController::metrics(const drogon::HttpRequestPtr& /*req*/, std::function<void(const drogon::HttpResponsePtr&)>&& cb)
+{
+    // BUG-064: minimal Prometheus-format metrics endpoint.
+    std::ostringstream m;
+    m << "# HELP acadia_up Server is up (1 = up)\n";
+    m << "# TYPE acadia_up gauge\n";
+    m << "acadia_up 1\n";
+    m << "# HELP acadia_build_info Build version info\n";
+    m << "# TYPE acadia_build_info gauge\n";
+    m << "acadia_build_info{version=\"" << ACADIA_SERVER_VERSION << "\"} 1\n";
+    auto resp = drogon::HttpResponse::newHttpResponse();
+    resp->setContentTypeString("text/plain; version=0.0.4");
+    resp->setBody(m.str());
+    cb(resp);
 }
 
 void HealthController::openapi(const drogon::HttpRequestPtr& /*req*/, std::function<void(const drogon::HttpResponsePtr&)>&& cb)
