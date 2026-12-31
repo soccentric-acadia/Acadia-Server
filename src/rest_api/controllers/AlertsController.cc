@@ -10,6 +10,7 @@
 #include <drogon/orm/DbClient.h>
 #include <json/json.h>
 #include <optional>
+#include <spdlog/spdlog.h>
 #include <set>
 #include <string>
 
@@ -79,7 +80,8 @@ void AlertsController::list(const drogon::HttpRequestPtr& /*req*/, std::function
     }
     catch (const std::exception& e) {
         Json::Value err;
-        err["error"] = std::string("database error: ") + e.what();
+        spdlog::error("alerts: database error: {}", e.what());
+        err["error"] = "database error";
         auto r = drogon::HttpResponse::newHttpJsonResponse(err);
         r->setStatusCode(drogon::k500InternalServerError);
         cb(r);
@@ -162,7 +164,8 @@ void AlertsController::create(const drogon::HttpRequestPtr& req, std::function<v
     }
     catch (const std::exception& e) {
         Json::Value err;
-        err["error"] = std::string("database error: ") + e.what();
+        spdlog::error("alerts: database error: {}", e.what());
+        err["error"] = "database error";
         auto r = drogon::HttpResponse::newHttpJsonResponse(err);
         r->setStatusCode(drogon::k500InternalServerError);
         cb(r);
@@ -277,7 +280,8 @@ void AlertsController::update(const drogon::HttpRequestPtr& req, std::function<v
     }
     catch (const std::exception& e) {
         Json::Value err;
-        err["error"] = std::string("database error: ") + e.what();
+        spdlog::error("alerts: database error: {}", e.what());
+        err["error"] = "database error";
         auto r = drogon::HttpResponse::newHttpJsonResponse(err);
         r->setStatusCode(drogon::k500InternalServerError);
         cb(r);
@@ -315,7 +319,8 @@ void AlertsController::remove(const drogon::HttpRequestPtr& req, std::function<v
     }
     catch (const std::exception& e) {
         Json::Value err;
-        err["error"] = std::string("database error: ") + e.what();
+        spdlog::error("alerts: database error: {}", e.what());
+        err["error"] = "database error";
         auto r = drogon::HttpResponse::newHttpJsonResponse(err);
         r->setStatusCode(drogon::k500InternalServerError);
         cb(r);

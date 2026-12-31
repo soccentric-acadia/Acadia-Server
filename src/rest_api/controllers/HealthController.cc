@@ -4,6 +4,7 @@
 #include <drogon/HttpResponse.h>
 #include <fmt/format.h>
 #include <json/json.h>
+#include <spdlog/spdlog.h>
 
 namespace acadia::rest
 {
@@ -39,7 +40,9 @@ void HealthController::ready(const drogon::HttpRequestPtr& /*req*/, std::functio
         ready = result.size() > 0;
     }
     catch (const std::exception& e) {
-        resp["error"] = e.what();
+        // SEC-027: do not leak raw DB error detail to unauthenticated callers.
+        spdlog::error("readiness: db check failed: {}", e.what());
+        resp["error"] = "database unavailable";
     }
     resp["ready"] = ready;
     auto resp_msg = drogon::HttpResponse::newHttpJsonResponse(resp);
