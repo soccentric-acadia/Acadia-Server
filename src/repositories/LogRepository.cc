@@ -107,8 +107,31 @@ std::vector<LogEntry> LogRepository::list(const LogFilter& f)
 int64_t LogRepository::count(const LogFilter& f)
 {
     auto db = db::get_db_client();
-    auto rows = db->execSqlSync("SELECT COUNT(*) FROM log_entries WHERE 1=1");
-    return rows[0][0].as<int64_t>();
+    // BUG-026: apply the same filters as list().
+    std::ostringstream sql;
+    std::vector<std::string> params;
+    int p = 1;
+    sql << "SELECT COUNT(*) FROM log_entries WHERE 1=1";
+    if (!f.source.empty()) { sql << " AND source=$" << p++; params.push_back(f.source); }
+    if (!f.severity.empty()) { sql << " AND severity=$" << p++; params.push_back(f.severity); }
+    if (!f.from_ts.empty()) { sql << " AND timestamp>=$" << p++; params.push_back(f.from_ts); }
+    if (!f.to_ts.empty()) { sql << " AND timestamp<=$" << p++; params.push_back(f.to_ts); }
+    if (!f.run_id.empty()) { sql << " AND run_id=$" << p++ << "::UUID"; params.push_back(f.run_id); }
+    if (!f.query.empty()) {
+        sql << " AND to_tsvector('english', message) @@ plainto_tsquery('english', $" << p++ << ")";
+        params.push_back(f.query);
+    }
+    if (params.empty()) {
+        auto rows = db->execSqlSync(sql.str());
+        return rows[0][0].as<int64_t>();
+    }
+    auto binder = *db << sql.str();
+    for (const auto& pv : params) binder << pv;
+    binder << drogon::orm::Mode::Blocking;
+    drogon::orm::Result result(nullptr);
+    binder >> [&result](const drogon::orm::Result& r) { result = r; };
+    binder.exec();
+    return result.empty() ? 0 : result[0][0].as<int64_t>();
 }
 
 LogBookmark LogRepository::create_bookmark(const std::string& user_id, const std::string& log_id, const std::string& note)
