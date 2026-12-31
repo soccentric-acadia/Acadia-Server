@@ -12,19 +12,12 @@ PSQL="psql -h ${DB_HOST} -p ${DB_PORT} -U ${DB_USER} -d ${DB_NAME}"
 
 echo "Seeding database ${DB_NAME}@${DB_HOST}..."
 
-# Insert a default admin user with a placeholder password hash.
-# Replace the hash with a real argon2id hash in production.
-${PSQL} <<'SQL'
-INSERT INTO users (id, username, password_hash, role, created_at, updated_at)
-VALUES (
-    gen_random_uuid()::text,
-    'admin',
-    '$argon2id$v=19$m=65536,t=2,p=1$PLACEHOLDER',
-    'admin',
-    NOW(),
-    NOW()
-)
-ON CONFLICT (username) DO NOTHING;
-SQL
+# SEC-023: do NOT insert a placeholder admin hash (it can never verify and
+# would leave a dead admin row).  Instead rely on the server's env bootstrap.
+if [[ -z "${ACADIA_ADMIN_USERNAME:-}" || -z "${ACADIA_ADMIN_PASSWORD:-}" ]]; then
+    echo "Refusing to seed: set ACADIA_ADMIN_USERNAME and ACADIA_ADMIN_PASSWORD" >&2
+    echo "(the server bootstraps the first admin via AuthService::ensure_admin)." >&2
+    exit 1
+fi
 
-echo "Seed complete.  Change admin password before production use."
+echo "Seed complete.  The server will bootstrap admin '${ACADIA_ADMIN_USERNAME}' from the environment."

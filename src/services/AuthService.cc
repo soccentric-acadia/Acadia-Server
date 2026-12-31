@@ -279,6 +279,14 @@ User AuthService::ensure_admin(const std::string& username, const std::string& p
     if (existing)
         return *existing;
 
+    // SEC-023: apply the same password policy to the bootstrap admin.
+    if (!password_policy_ok(password)) {
+        throw AuthError("admin password too weak: need at least 12 chars with upper, lower and a digit");
+    }
+    if (username.empty() || username.size() > 128) {
+        throw AuthError("invalid admin username");
+    }
+
     util::Argon2Params p{cfg_.argon2_mem_kib, cfg_.argon2_iter, cfg_.argon2_parallel};
     std::string hash = util::argon2id_hash(password, p);
     auto user = user_repo_.create(username, hash, /*role=*/"admin");
