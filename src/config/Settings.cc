@@ -85,6 +85,8 @@ Settings load_settings()
     s.network.http_listen = env_str("ACADIA_HTTP_LISTEN", "0.0.0.0:8080");
     s.network.metrics_listen = env_str("ACADIA_METRICS_LISTEN", "0.0.0.0:9100");
     s.network.metrics_enabled = !s.network.metrics_listen.empty();
+    s.network.tls_cert_path = env_str("ACADIA_TLS_CERT_PATH", "");
+    s.network.tls_key_path = env_str("ACADIA_TLS_KEY_PATH", "");
 
     // Concurrency
     auto hw = std::thread::hardware_concurrency();

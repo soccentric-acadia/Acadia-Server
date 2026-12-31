@@ -1,6 +1,9 @@
 #include "grpc_server/GrpcServerRunner.h"
 
 #include <grpcpp/server_builder.h>
+#include <grpcpp/security/server_credentials.h>
+#include <fstream>
+#include <sstream>
 #include <spdlog/spdlog.h>
 #include <stdexcept>
 
@@ -15,7 +18,24 @@ GrpcServerRunner::GrpcServerRunner(HalServiceImpl& hal_service, ClientServiceImp
 void GrpcServerRunner::start()
 {
     ::grpc::ServerBuilder builder;
-    builder.AddListeningPort(net_.grpc_listen, ::grpc::InsecureServerCredentials());
+    if (net_.tls_enabled()) {
+        // SEC-013: serve gRPC over TLS when a cert/key is configured.
+        ::grpc::SslServerCredentialsOptions ssl;
+        ::grpc::SslServerCredentialsOptions::PemKeyCertPair pair;
+        {
+            std::ifstream kf{net_.tls_key_path}, cf{net_.tls_cert_path};
+            std::ostringstream ks, cs;
+            ks << kf.rdbuf();
+            cs << cf.rdbuf();
+            pair.private_key = ks.str();
+            pair.cert_chain = cs.str();
+        }
+        ssl.pem_key_cert_pairs.push_back(pair);
+        builder.AddListeningPort(net_.grpc_listen, ::grpc::SslServerCredentials(ssl));
+        spdlog::info("gRPC TLS enabled");
+    } else {
+        builder.AddListeningPort(net_.grpc_listen, ::grpc::InsecureServerCredentials());
+    }
     builder.RegisterService(&hal_service_);
     builder.RegisterService(&client_service_);
 

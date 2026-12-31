@@ -27,6 +27,11 @@ struct NetworkSettings
     std::string http_listen = "0.0.0.0:8080";
     std::string metrics_listen = "0.0.0.0:9100";
     bool metrics_enabled = true;
+    // SEC-013: TLS cert/key (PEM). When both are set, gRPC and HTTP serve over
+    // TLS; otherwise they use plaintext (dev only).
+    std::string tls_cert_path;
+    std::string tls_key_path;
+    [[nodiscard]] bool tls_enabled() const { return !tls_cert_path.empty() && !tls_key_path.empty(); }
 };
 
 struct ConcurrencySettings
