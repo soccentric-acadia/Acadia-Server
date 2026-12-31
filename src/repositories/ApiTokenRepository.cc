@@ -43,11 +43,15 @@ ApiToken ApiTokenRepository::create(const std::string& user_id, const std::strin
                                     std::optional<std::chrono::system_clock::time_point> expires_at, const std::string& scopes)
 {
     auto db = db::get_db_client();
+    // BUG-001: format_ts returns std::optional; dereferencing it when no
+    // expiry was supplied was undefined behaviour.  Bind NULL when unset.
+    const std::optional<std::string> exp_ts = format_ts(expires_at);
     auto rows = db->execSqlSync(kCols + " FROM api_tokens"
                                 " WHERE id = ("
                                 "   INSERT INTO api_tokens (user_id, name, token_hash, expires_at, scopes)"
                                 "   VALUES ($1::UUID, $2, $3, $4, $5) RETURNING id)",
-                                user_id.c_str(), name.c_str(), token_hash.c_str(), format_ts(expires_at)->c_str(), scopes.c_str());
+                                user_id.c_str(), name.c_str(), token_hash.c_str(),
+                                exp_ts ? exp_ts->c_str() : nullptr, scopes.c_str());
     return row_to_token(rows[0]);
 }
 
