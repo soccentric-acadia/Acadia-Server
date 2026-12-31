@@ -39,6 +39,7 @@
 #include <spdlog/spdlog.h>
 
 #include <atomic>
+#include <chrono>
 #include <csignal>
 #include <filesystem>
 #include <thread>
@@ -52,8 +53,9 @@ std::atomic<bool> g_shutdown{false};
 
 void handle_signal(int /*sig*/)
 {
+    // BUG-051: only set an async-signal-safe flag here — do NOT call into
+    // drogon::app().quit() from a signal handler (not async-signal-safe).
     g_shutdown = true;
-    drogon::app().quit();
 }
 } // namespace
 
@@ -189,6 +191,16 @@ int main()
     std::signal(SIGINT, handle_signal);
     std::signal(SIGTERM, handle_signal);
 
+    // BUG-051: watcher thread performs the actual (non-signal-safe) shutdown
+    // once the flag is set.
+    std::thread shutdown_watcher([&] {
+        while (!g_shutdown.load()) {
+            std::this_thread::sleep_for(std::chrono::milliseconds{100});
+        }
+        drogon::app().quit();
+    });
+    shutdown_watcher.detach();
+
     // --- REST API (Drogon — blocks until quit()) ---
     acadia::rest::configure_drogon_app(settings, auth_svc, run_svc, log_svc, mod_svc, target_svc, config_svc, template_svc, schedule_svc, ota_svc, notif_svc,
                                        compare_svc);
@@ -203,7 +215,7 @@ int main()
     retention.stop();
     ota_orch.stop();
     run_dispatcher.stop();
-    grpc_runner.shutdown();
+    grpc_runner.shutdown(std::chrono::seconds{settings.shutdown_timeout});
     if (grpc_thread.joinable())
         grpc_thread.join();
 

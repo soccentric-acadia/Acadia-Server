@@ -7,6 +7,7 @@
 
 #include <grpcpp/grpcpp.h>
 
+#include <chrono>
 #include <memory>
 #include <string>
 
@@ -22,7 +23,7 @@ class GrpcServerRunner
     void start();
 
     // Signal graceful shutdown.
-    void shutdown();
+    void shutdown(std::chrono::seconds deadline = std::chrono::seconds{30});
 
   private:
     HalServiceImpl& hal_service_;

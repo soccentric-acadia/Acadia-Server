@@ -51,11 +51,13 @@ void GrpcServerRunner::start()
     server_->Wait();
 }
 
-void GrpcServerRunner::shutdown()
+void GrpcServerRunner::shutdown(std::chrono::seconds deadline)
 {
     if (server_) {
-        spdlog::info("gRPC server shutting down");
-        server_->Shutdown();
+        spdlog::info("gRPC server shutting down (deadline {}s)", deadline.count());
+        // BUG-051: bound the graceful shutdown so an active board stream cannot
+        // hang the process forever.
+        server_->Shutdown(std::chrono::system_clock::now() + deadline);
     }
 }
 
