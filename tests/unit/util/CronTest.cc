@@ -60,3 +60,10 @@ TEST(CronTest, InvalidExpressionReturnsEmpty)
     EXPECT_TRUE(cron_next_occurrence("60 * * * *", "2026-01-02T00:00:00Z").empty());
     EXPECT_TRUE(cron_next_occurrence("* * * *", "2026-01-02T00:00:00Z").empty());
 }
+
+// BUG-100: 7 is accepted as Sunday.
+TEST(CronTest, SundayAsSeven)
+{
+    // 2026-01-04 is a Sunday.
+    EXPECT_EQ(cron_next_occurrence("0 0 * * 7", "2026-01-03T00:00:00Z"), "2026-01-04T00:00:00Z");
+}

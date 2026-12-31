@@ -42,3 +42,10 @@ TEST(HashTest, Argon2RoundTrip)
     EXPECT_TRUE(argon2id_verify(pw, hash));
     EXPECT_FALSE(argon2id_verify("wrongpassword", hash));
 }
+
+// SEC-003: signature verification helper rejects bad signatures / missing files.
+TEST(HashTest, VerifySignatureRejectsInvalid)
+{
+    // Writing temp files and a bogus PEM must throw (cannot parse key).
+    EXPECT_THROW(acadia::util::verify_file_signature_pem("/nonexistent/a", "/nonexistent/b", "not a pem"), std::exception);
+}
