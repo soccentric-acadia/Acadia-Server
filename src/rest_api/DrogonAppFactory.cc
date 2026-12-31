@@ -61,6 +61,9 @@ void configure_drogon_app(const Settings& settings, AuthService& auth_svc, RunSe
     std::error_code ec;
     std::filesystem::create_directories(upload_dir, ec);
     app.setUploadPath(upload_dir);
+    // BUG-070: bound request body sizes to prevent memory DoS.
+    app.setClientMaxBodySize(16 * 1024 * 1024);       // 16 MiB JSON/body
+    app.setClientMaxMemoryBodySize(1024 * 1024);       // 1 MiB in-memory (larger spooled)
 
     app.enableSession(3600, drogon::Cookie::SameSite::kStrict);
 

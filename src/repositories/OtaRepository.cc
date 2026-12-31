@@ -88,6 +88,15 @@ void OtaRepository::update_status(const std::string& id, const std::string& stat
     }
 }
 
+bool OtaRepository::update_status_if(const std::string& id, const std::string& new_status, const std::string& required_status, int progress)
+{
+    auto db = db::get_db_client();
+    auto rows = db->execSqlSync("UPDATE ota_upgrades SET status=$1, progress=$2 "
+                                "WHERE id=$3::UUID AND status=$4 RETURNING id",
+                                new_status.c_str(), progress, id.c_str(), required_status.c_str());
+    return !rows.empty();
+}
+
 void OtaRepository::set_ended(const std::string& id, const std::string& status, const std::string& error)
 {
     auto db = db::get_db_client();

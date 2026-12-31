@@ -90,7 +90,11 @@ OtaUpgrade OtaService::trigger_upgrade(const std::string& artifact_id, const std
     if (!board_id.empty()) {
         repo_.set_board(artifact_id, board_id);
     }
-    repo_.update_status(artifact_id, "pending", 0);
+    // BUG-073: atomic conditional status transition (uploaded -> pending) so
+    // two concurrent triggers cannot both proceed.
+    if (!repo_.update_status_if(artifact_id, "pending", "uploaded", 0)) {
+        throw ValidationError("artifact is no longer in 'uploaded' state");
+    }
     audit_repo_.log(actor_user_id, "ota.upgrade.triggered", "ota_upgrade", artifact_id, "{}");
     spdlog::info("ota: upgrade triggered artifact_id={}", artifact_id);
 

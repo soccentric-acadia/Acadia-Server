@@ -33,6 +33,8 @@ class OtaRepository
     std::optional<OtaUpgrade> find_by_id(const std::string& id);
     std::vector<OtaUpgrade> list();
     void update_status(const std::string& id, const std::string& status, int progress = -1, const std::string& error = "");
+    // BUG-073: conditional status update; returns true if a row was updated.
+    bool update_status_if(const std::string& id, const std::string& new_status, const std::string& required_status, int progress = 0);
     void set_ended(const std::string& id, const std::string& status, const std::string& error = "");
     void set_board(const std::string& id, const std::string& board_id);
 };

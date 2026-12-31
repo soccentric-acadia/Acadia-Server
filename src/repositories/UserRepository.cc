@@ -3,20 +3,31 @@
 #include "util/Errors.h"
 #include "util/Uuid.h"
 
+#include <algorithm>
+#include <cctype>
 #include <drogon/orm/DbClient.h>
 #include <spdlog/spdlog.h>
 
 namespace acadia
 {
 
+static std::string normalize_username(const std::string& u)
+{
+    // BUG-072: usernames are case-insensitive; normalise to lowercase.
+    std::string out = u;
+    std::transform(out.begin(), out.end(), out.begin(), [](unsigned char c) { return static_cast<char>(std::tolower(c)); });
+    return out;
+}
+
 User UserRepository::create(const std::string& username, const std::string& password_hash, const std::string& role)
 {
     auto db = db::get_db_client();
+    const std::string uname = normalize_username(username);
     try {
         auto rows = db->execSqlSync("INSERT INTO users (id, username, password_hash, role)"
                                     " VALUES (gen_random_uuid(), $1, $2, $3)"
                                     " RETURNING id,  username,  password_hash,  role,  created_at,  updated_at",
-                                    username.c_str(), password_hash.c_str(), role.c_str());
+                                    uname.c_str(), password_hash.c_str(), role.c_str());
         if (rows.empty())
             throw std::runtime_error("UserRepository::create: no rows returned");
         const auto& r = rows[0];
@@ -35,8 +46,9 @@ User UserRepository::create(const std::string& username, const std::string& pass
 std::optional<User> UserRepository::find_by_username(const std::string& username)
 {
     auto db = db::get_db_client();
+    // BUG-072: case-insensitive lookup.
     auto rows = db->execSqlSync("SELECT id,  username,  password_hash,  role,  created_at,  updated_at"
-                                " FROM users WHERE username = $1",
+                                " FROM users WHERE lower(username) = lower($1)",
                                 username.c_str());
     if (rows.empty())
         return std::nullopt;
