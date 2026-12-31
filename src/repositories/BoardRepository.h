@@ -1,6 +1,7 @@
 #pragma once
 // repositories/BoardRepository.h — durable board lifecycle state (task 91).
 #include <optional>
+#include <vector>
 #include <string>
 
 namespace acadia
@@ -34,6 +35,7 @@ class BoardRepository
     void set_active_run(const std::string& board_id, const std::string& run_id, int run_state, int64_t last_seq);
 
     std::optional<BoardRecord> get(const std::string& id) const;
+    std::vector<BoardRecord> list() const; // BUG-037: list durable boards
 };
 
 } // namespace acadia

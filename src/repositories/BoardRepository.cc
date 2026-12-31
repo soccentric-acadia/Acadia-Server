@@ -82,4 +82,34 @@ std::optional<BoardRecord> BoardRepository::get(const std::string& id) const
     }
 }
 
+std::vector<BoardRecord> BoardRepository::list() const
+{
+    auto db = db::get_db_client();
+    std::vector<BoardRecord> out;
+    try {
+        auto rows = db->execSqlSync("SELECT id, client_version, first_seen_at, last_seen_at, overall_state, "
+                                    "       last_spool_bytes, last_spool_cap, last_spool_pressure, "
+                                    "       active_run_id, active_run_state, last_active_seq "
+                                    "FROM boards ORDER BY last_seen_at DESC");
+        for (const auto& r : rows) {
+            BoardRecord b;
+            b.id = r["id"].as<std::string>();
+            b.client_version = r["client_version"].as<std::string>();
+            b.first_seen_at = r["first_seen_at"].as<std::string>();
+            b.last_seen_at = r["last_seen_at"].as<std::string>();
+            b.overall_state = r["overall_state"].as<int>();
+            b.last_spool_bytes = r["last_spool_bytes"].as<int64_t>();
+            b.last_spool_cap = r["last_spool_cap"].as<int64_t>();
+            b.last_spool_pressure = r["last_spool_pressure"].as<double>();
+            b.active_run_id = r["active_run_id"].as<std::string>();
+            b.active_run_state = r["active_run_state"].as<int>();
+            b.last_active_seq = r["last_active_seq"].as<int64_t>();
+            out.push_back(b);
+        }
+    }
+    catch (const std::exception&) {
+    }
+    return out;
+}
+
 } // namespace acadia
