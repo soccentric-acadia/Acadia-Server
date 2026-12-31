@@ -1,5 +1,6 @@
 #include "db/MigrationRunner.h"
 #include "db/DbClient.h"
+#include "util/Hash.h"
 
 #include <drogon/orm/DbClient.h>
 #include <spdlog/spdlog.h>
@@ -8,6 +9,7 @@
 #include <cctype>
 #include <filesystem>
 #include <fstream>
+#include <map>
 #include <set>
 #include <sstream>
 #include <stdexcept>
@@ -70,12 +72,15 @@ void MigrationRunner::run_locked()
         (void)result;
     }
 
-    // Fetch already-applied versions.
+    // Fetch already-applied versions and checksums (BUG-103).
     std::set<std::string> applied;
+    std::map<std::string, std::string> applied_checksum;
     {
-        auto rows = db->execSqlSync("SELECT version FROM schema_migrations ORDER BY version");
+        auto rows = db->execSqlSync("SELECT version, checksum FROM schema_migrations ORDER BY version");
         for (const auto& row : rows) {
-            applied.insert(row["version"].as<std::string>());
+            std::string v = row["version"].as<std::string>();
+            applied.insert(v);
+            applied_checksum[v] = row["checksum"].isNull() ? "" : row["checksum"].as<std::string>();
         }
     }
 
@@ -95,8 +100,18 @@ void MigrationRunner::run_locked()
     int applied_count = 0;
     for (const auto& file : files) {
         std::string version = file.stem().string();
-        if (applied.count(version))
+        if (applied.count(version)) {
+            // BUG-103: verify the file has not changed since it was applied.
+            std::ifstream vf{file};
+            std::ostringstream vss;
+            vss << vf.rdbuf();
+            const std::string sum = util::sha256_hex(vss.str());
+            auto it = applied_checksum.find(version);
+            if (it != applied_checksum.end() && !it->second.empty() && it->second != sum) {
+                spdlog::warn("MigrationRunner: migration {} changed since applied (checksum mismatch)", version);
+            }
             continue;
+        }
 
         std::ifstream f{file};
         if (!f.is_open()) {
@@ -126,9 +141,10 @@ void MigrationRunner::run_locked()
                 auto res = db->execSqlSync(s);
                 (void)res;
             }
-            db->execSqlSync("INSERT INTO schema_migrations (version) VALUES ($1) "
-                            "ON CONFLICT (version) DO NOTHING",
-                            version);
+            const std::string checksum = util::sha256_hex(sql);
+            db->execSqlSync("INSERT INTO schema_migrations (version, checksum) VALUES ($1, $2) "
+                            "ON CONFLICT (version) DO UPDATE SET checksum = EXCLUDED.checksum",
+                            version, checksum);
             db->execSqlSync("COMMIT");
         }
         catch (const std::exception& e) {
