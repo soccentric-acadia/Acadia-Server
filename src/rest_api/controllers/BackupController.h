@@ -5,6 +5,9 @@
 #include <drogon/HttpController.h>
 #include <functional>
 #include <string>
+#include <thread>
+#include <vector>
+#include <mutex>
 
 namespace acadia::rest
 {
@@ -17,6 +20,16 @@ class BackupController : public drogon::HttpController<BackupController, false>
     // directory from Settings::backup.
     BackupController(AuthService& auth_svc, DbSettings db_cfg, std::string backup_dir)
         : auth_svc_(auth_svc), db_cfg_(std::move(db_cfg)), backup_dir_(std::move(backup_dir)) {}
+
+    ~BackupController()
+    {
+        // SEC-021: join any in-flight backup workers so a shutdown cannot
+        // leave a detached thread using this (and services) after destruction.
+        std::lock_guard<std::mutex> lk(workers_mu_);
+        for (auto& t : workers_)
+            if (t.joinable())
+                t.join();
+    }
 
     METHOD_LIST_BEGIN
     // SRV-003: admin-only; the dump is written to disk on the server, never
@@ -37,6 +50,8 @@ class BackupController : public drogon::HttpController<BackupController, false>
     AuthService& auth_svc_;
     DbSettings db_cfg_;  // SRV-005: connection settings, never an env string
     std::string backup_dir_;
+    std::mutex workers_mu_;
+    std::vector<std::thread> workers_;
 };
 
 } // namespace acadia::rest

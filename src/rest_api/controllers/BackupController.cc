@@ -27,6 +27,9 @@
 #include <sstream>
 #include <thread>
 #include <unistd.h>
+#include <fcntl.h>
+#include <vector>
+#include <chrono>
 
 namespace acadia::rest
 {
@@ -104,7 +107,12 @@ void BackupController::backup(const drogon::HttpRequestPtr& req, std::function<v
     // SRV-006: run the (potentially slow) pg_dump on a worker thread so the
     // Drogon IO thread is never blocked; Drogon invokes the callback safely
     // from any thread.
-    std::thread([this, cb = std::move(cb)]() mutable { this->run_backup(std::move(cb)); }).detach();
+    // SEC-021: track the worker so it is joined on destruction (no detached
+    // thread capturing a dangling this).
+    {
+        std::lock_guard<std::mutex> lk(workers_mu_);
+        workers_.emplace_back([this, cb = std::move(cb)]() mutable { this->run_backup(std::move(cb)); });
+    }
 }
 
 void BackupController::run_backup(std::function<void(const drogon::HttpResponsePtr&)>&& cb)
@@ -132,36 +140,57 @@ void BackupController::run_backup(std::function<void(const drogon::HttpResponseP
 
         std::string dsn = dsn_without_password(db_cfg_);
 
-        // SRV-004: keep the password out of argv / `ps`. libpq reads
-        // $PGPASSFILE (format: host:port:dbname:user:password) before
-        // falling back to the DSN.
+        // SRV-004 + SEC-020: keep the password out of argv / `ps`. libpq
+        // reads $PGPASSFILE (format: host:port:dbname:user:password).
+        // Create the file with O_CREAT|O_EXCL mode 0600 before writing, use a
+        // unique name, and always clean it up (RAII-style guard).
         std::string passfile;
+        struct PassfileGuard
+        {
+            std::string path;
+            ~PassfileGuard() { if (!path.empty()) ::unlink(path.c_str()); }
+        } pass_guard;
         if (!db_cfg_.password.empty()) {
-            passfile = (dir / (".pgpass-" + std::to_string(::getpid()))).string();
-            {
-                std::ofstream pf{passfile, std::ios::trunc};
-                pf << db_cfg_.host << ":" << db_cfg_.port << ":" << db_cfg_.name << ":" << db_cfg_.user << ":" << db_cfg_.password << "\n";
+            passfile = (dir / (".pgpass-" + std::to_string(::getpid()) + "-" + std::to_string(std::chrono::steady_clock::now().time_since_epoch().count()))).string();
+            int fd = ::open(passfile.c_str(), O_WRONLY | O_CREAT | O_EXCL, 0600);
+            if (fd < 0) {
+                return finish_error(drogon::k500InternalServerError, "backup failed", "could not create temporary credential file");
             }
-            if (chmod(passfile.c_str(), 0600) != 0) {
-                unlink(passfile.c_str());
-                passfile.clear();
-                return finish_error(drogon::k500InternalServerError, "backup failed", "could not secure temporary credential file");
+            const std::string content = db_cfg_.host + ":" + std::to_string(db_cfg_.port) + ":" + db_cfg_.name + ":" + db_cfg_.user + ":" + db_cfg_.password + "\n";
+            ssize_t wr = ::write(fd, content.data(), content.size());
+            ::close(fd);
+            if (wr != static_cast<ssize_t>(content.size())) {
+                ::unlink(passfile.c_str());
+                return finish_error(drogon::k500InternalServerError, "backup failed", "could not write temporary credential file");
             }
+            pass_guard.path = passfile;
         }
 
-        // pg_dump with -f writes straight to the target file. The password is
-        // passed via PGPASSFILE so it never appears on the process command
-        // line (visible in `ps`) — SRV-004.
-        std::string pgpass_env = passfile.empty() ? "" : ("PGPASSFILE=" + shell_quote(passfile) + " ");
-        std::string full = pgpass_env + "pg_dump --format=plain --no-password " + shell_quote(dsn) + " -f " + shell_quote(out_path);
-
-        int rc = std::system(full.c_str());
-        int exit_code = (rc == -1) ? -1 : WEXITSTATUS(rc);
-
-        // Always remove the credential file first.
-        if (!passfile.empty()) {
-            unlink(passfile.c_str());
+        // SEC-021: run pg_dump without a shell via fork/execve so no shell
+        // metacharacter can be interpreted. PGPASSFILE is passed in the child
+        // environment; argv carries only non-secret arguments.
+        int exit_code = -1;
+        {
+            pid_t pid = ::fork();
+            if (pid == 0) {
+                // Child: set PGPASSFILE and exec pg_dump.
+                if (!passfile.empty())
+                    ::setenv("PGPASSFILE", passfile.c_str(), 1);
+                std::vector<std::string> args = {"pg_dump", "--format=custom", "--no-password", dsn, "-f", out_path};
+                std::vector<char*> argv;
+                for (auto& a : args) argv.push_back(a.data());
+                argv.push_back(nullptr);
+                ::execvp("pg_dump", argv.data());
+                ::_exit(127);
+            } else if (pid < 0) {
+                return finish_error(drogon::k500InternalServerError, "backup failed", "fork failed");
+            } else {
+                int status = 0;
+                ::waitpid(pid, &status, 0);
+                exit_code = WIFEXITED(status) ? WEXITSTATUS(status) : -1;
+            }
         }
+        (void)0;
 
         if (exit_code != 0) {
             spdlog::error("backup: pg_dump exited with {} (dir={})", exit_code, backup_dir_);
