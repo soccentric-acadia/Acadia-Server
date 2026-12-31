@@ -305,9 +305,18 @@ User AuthService::ensure_admin(const std::string& username, const std::string& p
 
     util::Argon2Params p{cfg_.argon2_mem_kib, cfg_.argon2_iter, cfg_.argon2_parallel};
     std::string hash = util::argon2id_hash(password, p);
-    auto user = user_repo_.create(username, hash, /*role=*/"admin");
-    spdlog::info("auth: created admin user '{}'", username);
-    return user;
+    try {
+        auto user = user_repo_.create(username, hash, /*role=*/"admin");
+        spdlog::info("auth: created admin user '{}'", username);
+        return user;
+    }
+    catch (const ConflictError&) {
+        // BUG-050: concurrent instance created the admin first — return it.
+        auto existing_now = user_repo_.find_by_username(username);
+        if (existing_now)
+            return *existing_now;
+        throw;
+    }
 }
 
 bool AuthService::is_admin(const std::string& user_id)
