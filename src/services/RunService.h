@@ -22,6 +22,11 @@ namespace acadia
 
 // Subscriber callback for live result streaming to WebSocket/SSE clients.
 using ResultSubscriber = std::function<void(const Result&)>;
+// IVV-027/028: live-run state event contract shared with the Dashboard SSE
+// viewer. Events are named: run.start, module.transition, result,
+// run.complete (plus flow.paused on backpressure). The callback gets the
+// SSE event name and the JSON payload as text.
+using RunEventSubscriber = std::function<void(const std::string& event, const std::string& data_json)>;
 
 class RunService
 {
@@ -81,6 +86,12 @@ class RunService
     // Notify all subscribers of a new result.
     void broadcast_result(const std::string& run_id, const Result& r);
 
+    // IVV-027/028: live-run SSE subscription on the shared event contract.
+    // The callback receives (event_name, json_payload) for run.start,
+    // module.transition, result and run.complete events.
+    uint64_t subscribe_run_events(const std::string& run_id, RunEventSubscriber cb);
+    void unsubscribe_run_events(uint64_t sub_id);
+
     // Query results.
     std::vector<Result> get_results(const ResultFilter& f);
     std::optional<Result> get_result(const std::string& id);
@@ -122,9 +133,15 @@ class RunService
     std::function<void(const std::string&, const std::string&)> run_completed_cb_;
     std::function<void(const std::string&, const std::string&)> control_handler_;
 
+    // IVV-027/028: emit a state event (run.start / module.transition /
+    // run.complete) to every live-run subscriber of the run.
+    void broadcast_run_event(const std::string& run_id, const std::string& event, const std::string& data_json);
+
     mutable std::mutex subs_mutex_;
     std::unordered_map<uint64_t, ResultSubscriber> subs_;
     std::unordered_map<std::string, std::vector<uint64_t>> run_subs_;
+    std::unordered_map<uint64_t, RunEventSubscriber> run_event_subs_;
+    std::unordered_map<std::string, std::vector<uint64_t>> run_event_index_;
     std::atomic<uint64_t> next_sub_id_{1};
 };
 

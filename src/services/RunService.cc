@@ -15,6 +15,55 @@
 namespace acadia
 {
 
+// IVV-027/028: serialise a Run row to JSON for the live-run SSE contract.
+// Kept in sync with the Dashboard's LiveRun type (webui/lib/live-run/types.ts).
+static Json::Value run_to_live_json(const Run& r)
+{
+    Json::Value v;
+    v["id"] = r.id;
+    v["name"] = r.name;
+    v["mode"] = r.mode;
+    v["status"] = r.status;
+    v["error_message"] = r.error_message;
+    v["created_at"] = r.created_at;
+    v["started_at"] = r.started_at;
+    v["ended_at"] = r.ended_at;
+    return v;
+}
+
+// IVV-027/028: serialise a Result row to the Dashboard LiveResult shape.
+// Kept in sync with webui/lib/live-run/types.ts LiveResult.
+static Json::Value result_to_live_json(const Result& r)
+{
+    Json::Value o;
+    o["id"] = r.id;
+    o["run_id"] = r.run_id;
+    o["module_id"] = r.module_id;
+    o["module_version"] = r.module_version;
+    o["test_id"] = r.test_id;
+    o["name"] = r.test_name;
+    o["sequence"] = static_cast<Json::Int64>(r.sequence);
+    o["timestamp"] = r.timestamp;
+    o["duration_ns"] = static_cast<Json::Int64>(r.duration_ns);
+    o["status"] = util::status_to_string(r.status);
+    o["severity"] = util::severity_to_string(r.severity);
+    o["error_message"] = r.error_message;
+    o["mode"] = r.mode;
+    o["reason"] = util::parse_typed_map_json(r.reason_json);
+    o["metrics"] = util::parse_typed_map_json(r.metrics_json);
+    o["monitoring"] = util::parse_typed_map_json(r.monitoring_json);
+    o["event"] = util::parse_typed_map_json(r.event_json);
+    o["parent_id"] = (!r.parent_id || r.parent_id->empty()) ? Json::Value() : Json::Value(*r.parent_id);
+    return o;
+}
+
+static std::string to_json_text(const Json::Value& v)
+{
+    Json::StreamWriterBuilder w;
+    w["indentation"] = "";
+    return Json::writeString(w, v);
+}
+
 Run RunService::start_run(const std::string& config_snapshot_json, const std::string& mode, const std::string& name, const std::string& actor_user_id)
 {
     Run r;
@@ -47,6 +96,30 @@ void RunService::mark_running(const std::string& run_id)
     run_repo_.set_started(run_id);
     audit_repo_.log("", "run.started", "run", run_id, "{}");
     spdlog::info("run: started id={}", run_id);
+    // IVV-027/028: live viewers see the run transition to running.
+    broadcast_run_event(run_id, "run.start", "{\"run_id\":\"" + run_id + "\",\"status\":\"running\"}");
+    // Notify every module that has landed results or is configured for this
+    // run; the Dashboard shows each as running until the run completes.
+    try {
+        const auto run = run_repo_.find_by_id(run_id);
+        if (run) {
+            Json::Value snap;
+            Json::CharReaderBuilder rb;
+            std::string errs;
+            std::istringstream in{run->test_config_snapshot_json};
+            if (Json::parseFromStream(rb, in, &snap, &errs) && snap.isObject() && snap["modules"].isArray()) {
+                for (const auto& m : snap["modules"]) {
+                    std::string mid = m.isObject() && m.isMember("module_id") && m["module_id"].isString() ? m["module_id"].asString() : "";
+                    if (mid.empty()) continue;
+                    Json::Value ev;
+                    ev["module_id"] = mid;
+                    ev["state"] = "running";
+                    broadcast_run_event(run_id, "module.transition", to_json_text(ev));
+                }
+            }
+        }
+    } catch (...) {
+    }
 }
 
 Result RunService::ingest_result(const Result& r)
@@ -181,6 +254,19 @@ void RunService::complete_run(const std::string& run_id, const std::string& stat
         audit_repo_.log("", "run.aborted_with_partial_results", "run", run_id, "{}");
     }
 
+    // IVV-027/028: live viewers see the terminal run state.
+    {
+        try {
+            auto run = run_repo_.find_by_id(run_id);
+            Json::Value ev;
+            ev["type"] = "run.complete";
+            ev["run"] = run ? run_to_live_json(*run) : Json::Value(Json::objectValue);
+            ev["total"] = 0;
+            broadcast_run_event(run_id, "run.complete", to_json_text(ev));
+        } catch (...) {
+        }
+    }
+
     // SRV-032: let the RunDispatcher advance multi-module runs.
     if (run_completed_cb_) run_completed_cb_(run_id, status);
 }
@@ -202,6 +288,16 @@ void RunService::cancel_run(const std::string& run_id, const std::string& actor_
         throw ValidationError("run cannot be cancelled in its current state: " + run_id);
     }
     audit_repo_.log(actor_user_id, "run.cancelled", "run", run_id, "{}");
+    // IVV-027/028: live viewers see the terminal cancelled state.
+    {
+        Json::Value ev;
+        ev["type"] = "run.complete";
+        ev["run"] = Json::Value(Json::objectValue);
+        ev["run"]["id"] = run_id;
+        ev["run"]["status"] = "cancelled";
+        ev["total"] = 0;
+        broadcast_run_event(run_id, "run.complete", to_json_text(ev));
+    }
     // SRV-033: also stop the run on the device.
     if (control_handler_) control_handler_("stop", run_id);
 }
@@ -213,6 +309,12 @@ void RunService::pause_run(const std::string& run_id, const std::string& actor_u
         throw ValidationError("run cannot be paused in its current state: " + run_id);
     }
     audit_repo_.log(actor_user_id, "run.paused", "run", run_id, "{}");
+    {
+        Json::Value ev;
+        ev["run_id"] = run_id;
+        ev["status"] = "paused";
+        broadcast_run_event(run_id, "run.start", to_json_text(ev));
+    }
     // SRV-033: also pause the run on the device.
     if (control_handler_) control_handler_("pause", run_id);
 }
@@ -224,6 +326,12 @@ void RunService::resume_run(const std::string& run_id, const std::string& actor_
         throw ValidationError("run cannot be resumed in its current state: " + run_id);
     }
     audit_repo_.log(actor_user_id, "run.resumed", "run", run_id, "{}");
+    {
+        Json::Value ev;
+        ev["run_id"] = run_id;
+        ev["status"] = "running";
+        broadcast_run_event(run_id, "run.start", to_json_text(ev));
+    }
     // SRV-033: also resume the run on the device.
     if (control_handler_) control_handler_("resume", run_id);
 }
@@ -252,6 +360,41 @@ void RunService::unsubscribe_results(uint64_t sub_id)
     }
 }
 
+uint64_t RunService::subscribe_run_events(const std::string& run_id, RunEventSubscriber cb)
+{
+    std::lock_guard<std::mutex> lock{subs_mutex_};
+    uint64_t id = next_sub_id_++;
+    run_event_subs_[id] = std::move(cb);
+    run_event_index_[run_id].push_back(id);
+    return id;
+}
+
+void RunService::unsubscribe_run_events(uint64_t sub_id)
+{
+    std::lock_guard<std::mutex> lock{subs_mutex_};
+    run_event_subs_.erase(sub_id);
+    for (auto& [rid, ids] : run_event_index_) {
+        ids.erase(std::remove(ids.begin(), ids.end(), sub_id), ids.end());
+    }
+}
+
+void RunService::broadcast_run_event(const std::string& run_id, const std::string& event, const std::string& data_json)
+{
+    std::vector<RunEventSubscriber> cbs;
+    {
+        std::lock_guard<std::mutex> lock{subs_mutex_};
+        auto it = run_event_index_.find(run_id);
+        if (it == run_event_index_.end()) return;
+        for (uint64_t sid : it->second) {
+            auto sit = run_event_subs_.find(sid);
+            if (sit != run_event_subs_.end()) cbs.push_back(sit->second);
+        }
+    }
+    for (auto& cb : cbs) {
+        try { cb(event, data_json); } catch (...) {}
+    }
+}
+
 void RunService::broadcast_result(const std::string& run_id, const Result& r)
 {
     // BUG-055: snapshot the callbacks under the lock and invoke them unlocked
@@ -277,6 +420,8 @@ void RunService::broadcast_result(const std::string& run_id, const Result& r)
         catch (...) {
         }
     }
+    // IVV-027/028: also emit the Dashboard live-run `result` event.
+    broadcast_run_event(r.run_id, "result", to_json_text(result_to_live_json(r)));
 }
 
 std::vector<Result> RunService::get_results(const ResultFilter& f)

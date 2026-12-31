@@ -21,6 +21,8 @@ class RunsController : public drogon::HttpController<RunsController, false>
     ADD_METHOD_TO(RunsController::resume, "/api/v1/runs/{id}/resume", "AuthFilter", drogon::Post);
     ADD_METHOD_TO(RunsController::results, "/api/v1/runs/{id}/results", "AuthFilter", drogon::Get);
     ADD_METHOD_TO(RunsController::events, "/api/v1/runs/{id}/events", "AuthFilter", drogon::Get);
+    // IVV-027: /stream is the same live-run SSE endpoint (Dashboard live view alias).
+    ADD_METHOD_TO(RunsController::events, "/api/v1/runs/{id}/stream", "AuthFilter", drogon::Get);
     ADD_METHOD_TO(RunsController::remove, "/api/v1/runs/{id}", "AuthFilter", drogon::Delete);
     ADD_METHOD_TO(RunsController::baseline, "/api/v1/runs/{id}/baseline", "AuthFilter", drogon::Post);
     ADD_METHOD_TO(RunsController::rerun, "/api/v1/runs/{id}/rerun", "AuthFilter", drogon::Post);

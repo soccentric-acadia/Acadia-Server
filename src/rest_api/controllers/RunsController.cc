@@ -427,6 +427,12 @@ struct RunSseCtx
 };
 } // namespace
 
+// IVV-027/028: SSE live-run stream on the shared Dashboard contract.
+// Event names: run.start, module.transition, result, run.complete.
+// On (re)connect the current state is replayed (one run.start, a result
+// event per already-landed top-level row, and run.complete for a terminal
+// run) so a reconnecting viewer resumes without losing history; the
+// Dashboard reducer dedups results by id.
 void RunsController::events(const drogon::HttpRequestPtr& /*req*/, std::function<void(const drogon::HttpResponsePtr&)>&& cb, std::string id)
 {
     // BUG-060: cap concurrent SSE subscribers to avoid resource exhaustion.
@@ -440,11 +446,11 @@ void RunsController::events(const drogon::HttpRequestPtr& /*req*/, std::function
         return;
     }
     if (invalid_uuid(id, std::function<void(const drogon::HttpResponsePtr&)>(cb))) return;
-    // Emit initial run-state event.
+
+    Run run;
     try {
-        (void)svc_.get_run(id);
-    }
-    catch (const NotFoundError& e) {
+        run = svc_.get_run(id);
+    } catch (const NotFoundError& e) {
         Json::Value err;
         err["error"] = e.what();
         auto resp = drogon::HttpResponse::newHttpJsonResponse(err);
@@ -453,33 +459,66 @@ void RunsController::events(const drogon::HttpRequestPtr& /*req*/, std::function
         return;
     }
 
-    auto run = svc_.get_run(id);
-    // BUG-093: build the initial event JSON with jsoncpp (safe escaping).
-    Json::Value init_v;
-    init_v["type"] = "state";
-    init_v["run_id"] = id;
-    init_v["status"] = run.status;
-    Json::StreamWriterBuilder iwb;
-    iwb["indentation"] = "";
-    std::string initial = "event: state\ndata: " + Json::writeString(iwb, init_v) + "\n\n";
-
-    auto ctx = std::make_shared<RunSseCtx>();
-    {
-        std::lock_guard lk(ctx->mtx);
-        ctx->msgs.push(std::move(initial));
-    }
-    ctx->cv.notify_one();
-
-    // Subscribe to live results for this run.
     Json::StreamWriterBuilder fwb;
     fwb["indentation"] = "";
-    uint64_t sub_id = svc_.subscribe_results(id, [ctx, fwb](const Result& r) {
-        std::ostringstream ss;
-        std::unique_ptr<Json::StreamWriter>(fwb.newStreamWriter())->write(result_to_json(r), &ss);
-        std::string line = "event: result\ndata: " + ss.str() + "\n\n";
+
+    auto ctx = std::make_shared<RunSseCtx>();
+    auto push = [ctx](const std::string& event, const std::string& data) {
         {
             std::lock_guard lk(ctx->mtx);
-            ctx->msgs.push(std::move(line));
+            ctx->msgs.push("event: " + event + "\ndata: " + data + "\n\n");
+        }
+        ctx->cv.notify_one();
+    };
+
+    // Initial replay: run.start (with module ids from the snapshot).
+    {
+        Json::Value ev;
+        ev["type"] = "run.start";
+        ev["run"] = run_to_json(run);
+        Json::Value mods(Json::arrayValue);
+        try {
+            Json::Value snap = parse_json_or_throw(run.test_config_snapshot_json);
+            if (snap.isObject() && snap["modules"].isArray()) {
+                for (const auto& m : snap["modules"]) {
+                    if (m.isObject() && m.isMember("module_id") && m["module_id"].isString())
+                        mods.append(m["module_id"].asString());
+                    else if (m.isString())
+                        mods.append(m.asString());
+                }
+            }
+        } catch (...) {}
+        ev["modules"] = mods;
+        push("run.start", Json::writeString(fwb, ev));
+    }
+    // Replay already-landed top-level results (deduped client-side by id).
+    try {
+        ResultFilter rf;
+        rf.run_id = id;
+        rf.top_level_only = true;
+        rf.limit = 10000;
+        for (const auto& r : svc_.get_results(rf)) {
+            push("result", Json::writeString(fwb, result_to_json(r)));
+        }
+    } catch (...) {}
+    // Terminal run: replay run.complete and close the stream.
+    const bool terminal = (run.status == "completed" || run.status == "failed" ||
+                           run.status == "cancelled" || run.status == "rejected");
+    if (terminal) {
+        Json::Value ev;
+        ev["type"] = "run.complete";
+        ev["run"] = run_to_json(run);
+        ev["total"] = 0;
+        push("run.complete", Json::writeString(fwb, ev));
+        std::lock_guard lk(ctx->mtx);
+        ctx->done = true;
+    }
+
+    // Subscribe to live run events (state/result) on the shared contract.
+    uint64_t sub_id = svc_.subscribe_run_events(id, [ctx](const std::string& event, const std::string& data) {
+        {
+            std::lock_guard lk(ctx->mtx);
+            ctx->msgs.push("event: " + event + "\ndata: " + data + "\n\n");
         }
         ctx->cv.notify_one();
     });
@@ -498,7 +537,7 @@ void RunsController::events(const drogon::HttpRequestPtr& /*req*/, std::function
             ctx->cv.wait_for(lk, std::chrono::seconds(20), [&] { return !ctx->msgs.empty() || ctx->done; });
             if (ctx->msgs.empty()) {
                 if (ctx->done) {
-                    svc.unsubscribe_results(sub_id_captured);
+                    svc.unsubscribe_run_events(sub_id_captured);
                     return 0;
                 }
                 static const char ka[] = ": keepalive\n\n";
