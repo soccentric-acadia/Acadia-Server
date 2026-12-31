@@ -128,6 +128,7 @@ Settings load_settings()
     s.smtp.user = env_str("ACADIA_SMTP_USER", "");
     s.smtp.password = env_str("ACADIA_SMTP_PASSWORD", "");
     s.smtp.from = env_str("ACADIA_SMTP_FROM", "acadia@localhost");
+    s.smtp.to = env_str("ACADIA_SMTP_TO", "");
     s.smtp.tls = env_bool("ACADIA_SMTP_TLS", true);
 
     // OTA

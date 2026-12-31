@@ -67,6 +67,7 @@ struct SmtpSettings
     std::string user;
     std::string password;
     std::string from = "acadia@localhost";
+    std::string to; // BUG-065: recipient for notification emails
     bool tls = true;
 };
 
