@@ -165,6 +165,21 @@ std::optional<std::string> AuthService::authenticate_token(const std::string& pl
     return token_opt->user_id;
 }
 
+std::optional<AuthService::TokenAuth> AuthService::authenticate_token_scoped(const std::string& plaintext_token)
+{
+    if (plaintext_token.empty())
+        return std::nullopt;
+    std::string hash = util::sha256_hex(plaintext_token);
+    auto token_opt = token_repo_.find_by_hash(hash);
+    if (!token_opt)
+        return std::nullopt;
+    token_repo_.touch(token_opt->id);
+    TokenAuth out;
+    out.user_id = token_opt->user_id;
+    out.scopes = token_opt->scopes;
+    return out;
+}
+
 static bool password_policy_ok(const std::string& password)
 {
     if (password.size() < 12)

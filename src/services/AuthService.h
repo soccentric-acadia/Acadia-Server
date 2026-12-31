@@ -50,6 +50,15 @@ class AuthService
     // Authenticate via API token. Returns user_id on success.
     std::optional<std::string> authenticate_token(const std::string& plaintext_token);
 
+    // SRV-013/002: authenticate and also return the token's scopes so the
+    // filter can derive an effective (possibly restricted) role.
+    struct TokenAuth
+    {
+        std::string user_id;
+        std::string scopes;
+    };
+    std::optional<TokenAuth> authenticate_token_scoped(const std::string& plaintext_token);
+
     // Change password.  Throws AuthError if old_password is wrong.
     void change_password(const std::string& user_id, const std::string& old_password, const std::string& new_password);
 
