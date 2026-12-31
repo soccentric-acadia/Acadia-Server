@@ -14,6 +14,7 @@
 #include "grpc_server/ClientRegistry.h"
 #include "grpc_server/StreamBackpressure.h"
 #include "repositories/BoardRepository.h"
+#include "repositories/BatchDedupeRepository.h"
 #include "services/LogService.h"
 #include "services/RunService.h"
 
@@ -58,6 +59,7 @@ class ClientServiceImpl final : public acadia::stream::ClientService::Service
     LogService& log_svc_;
     std::shared_ptr<ClientRegistry> registry_; // Task 85: control dispatch
     BoardRepository* board_repo_ = nullptr;
+    BatchDedupeRepository dedupe_repo_; // BUG-024: durable batch dedupe
     std::string stream_token_; // X2-003: required stream metadata token
     std::size_t stream_queue_size_ = 1024; // BUG-021
     std::size_t log_queue_size_ = 4096;    // BUG-021

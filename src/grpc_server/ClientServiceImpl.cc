@@ -328,14 +328,13 @@ void ClientServiceImpl::handle_log_batch(const acadia::stream::LogBatch& batch, 
                     continue;
                 }
             }
+            // BUG-024: durable dedupe (survives reconnect/restart) replaces the
+            // in-memory-only seen_batches check.  Gap detection stays in-memory.
             bool duplicate_batch = false;
             {
                 std::lock_guard<std::mutex> lk(seq_mu);
                 if (seen_batches.count(key)) {
                     duplicate_batch = true;
-                    spdlog::warn("client_svc: duplicate batch run_id={} seq={} — "
-                                 "acked without re-ingest",
-                                 work->run_id, work->batch_seq);
                 } else {
                     seen_batches.insert(key);
                     auto it = last_batch_seq.find(work->run_id);
@@ -344,6 +343,14 @@ void ClientServiceImpl::handle_log_batch(const acadia::stream::LogBatch& batch, 
                         spdlog::warn("client_svc: GAP run_id={}: expected seq {} got {}", work->run_id, last + 1, work->batch_seq);
                     }
                     last_batch_seq[work->run_id] = std::max(last, work->batch_seq);
+                }
+            }
+            if (!duplicate_batch) {
+                // Ask the durable dedupe table; if already claimed, treat as duplicate.
+                if (!dedupe_repo_.claim(work->run_id, work->batch_seq)) {
+                    duplicate_batch = true;
+                    spdlog::warn("client_svc: duplicate batch (durable) run_id={} seq={} — acked without re-ingest",
+                                 work->run_id, work->batch_seq);
                 }
             }
             if (duplicate_batch) {
