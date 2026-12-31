@@ -22,14 +22,41 @@ drogon::orm::DbClientPtr g_migrations_client;
 
 std::string build_dsn(const DbSettings& cfg)
 {
+    // SEC-017: libpq keyword/equals DSN values must be quoted when they contain
+    // whitespace, '=', quotes or backslashes; otherwise they break the DSN or
+    // change its parsing.
+    auto dsn_quote = [](const std::string& v) -> std::string {
+        bool need = false;
+        for (char c : v) {
+            if (c == ' ' || c == '=' || c == '\\' || c == '"' || c == '\t' || c == '\n' || c == '\'') {
+                need = true;
+                break;
+            }
+        }
+        if (!need)
+            return v;
+        std::string out = "\"";
+        for (char c : v) {
+            if (c == '\\' || c == '"')
+                out += '\\';
+            out += c;
+        }
+        out += '"';
+        return out;
+    };
+
     // Drogon expects: "host=... port=... dbname=... user=... password=..."
     std::string dsn;
-    dsn += "host=" + cfg.host;
+    dsn += "host=" + dsn_quote(cfg.host);
     dsn += " port=" + std::to_string(cfg.port);
-    dsn += " dbname=" + cfg.name;
-    dsn += " user=" + cfg.user;
+    dsn += " dbname=" + dsn_quote(cfg.name);
+    dsn += " user=" + dsn_quote(cfg.user);
     if (!cfg.password.empty()) {
-        dsn += " password=" + cfg.password;
+        dsn += " password=" + dsn_quote(cfg.password);
+    }
+    // SEC-016: honour the configured DB TLS mode.
+    if (!cfg.sslmode.empty()) {
+        dsn += " sslmode=" + dsn_quote(cfg.sslmode);
     }
     dsn += " connect_timeout=" + std::to_string(cfg.connect_timeout);
     return dsn;
