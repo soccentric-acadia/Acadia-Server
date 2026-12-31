@@ -1,4 +1,5 @@
 #include "rest_api/controllers/ConfigsController.h"
+#include "rest_api/AccessControl.h"
 #include "util/Errors.h"
 #include <drogon/HttpResponse.h>
 #include <json/json.h>
@@ -37,6 +38,10 @@ void ConfigsController::list(const drogon::HttpRequestPtr& /*req*/, std::functio
 
 void ConfigsController::create(const drogon::HttpRequestPtr& req, std::function<void(const drogon::HttpResponsePtr&)>&& cb)
 {
+    // SRV-007: RBAC — mutations require "admin", "operator".
+    if (forbidden(req, std::move(cb), {"admin", "operator"}))
+        return;
+
     auto body = req->getJsonObject();
     TestConfig c;
     if (body) {
@@ -68,6 +73,10 @@ void ConfigsController::get(const drogon::HttpRequestPtr& /*req*/, std::function
 
 void ConfigsController::update(const drogon::HttpRequestPtr& req, std::function<void(const drogon::HttpResponsePtr&)>&& cb, std::string id)
 {
+    // SRV-007: RBAC — mutations require "admin", "operator".
+    if (forbidden(req, std::move(cb), {"admin", "operator"}))
+        return;
+
     auto body = req->getJsonObject();
     TestConfig c;
     c.id = id;
@@ -85,6 +94,10 @@ void ConfigsController::update(const drogon::HttpRequestPtr& req, std::function<
 
 void ConfigsController::remove(const drogon::HttpRequestPtr& req, std::function<void(const drogon::HttpResponsePtr&)>&& cb, std::string id)
 {
+    // SRV-007: RBAC — mutations require "admin", "operator".
+    if (forbidden(req, std::move(cb), {"admin", "operator"}))
+        return;
+
     std::string user_id = req->getAttributes()->get<std::string>("user_id");
     svc_.remove(id, user_id);
     Json::Value resp;
@@ -94,6 +107,10 @@ void ConfigsController::remove(const drogon::HttpRequestPtr& req, std::function<
 
 void ConfigsController::archive(const drogon::HttpRequestPtr& req, std::function<void(const drogon::HttpResponsePtr&)>&& cb, std::string id)
 {
+    // SRV-007: RBAC — mutations require "admin", "operator".
+    if (forbidden(req, std::move(cb), {"admin", "operator"}))
+        return;
+
     std::string user_id = req->getAttributes()->get<std::string>("user_id");
     svc_.archive(id, user_id);
     Json::Value resp;

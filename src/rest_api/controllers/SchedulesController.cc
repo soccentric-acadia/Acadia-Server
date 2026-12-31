@@ -1,4 +1,5 @@
 #include "rest_api/controllers/SchedulesController.h"
+#include "rest_api/AccessControl.h"
 #include "util/Errors.h"
 #include <drogon/HttpResponse.h>
 #include <json/json.h>
@@ -39,6 +40,10 @@ void SchedulesController::list(const drogon::HttpRequestPtr& /*req*/, std::funct
 
 void SchedulesController::create(const drogon::HttpRequestPtr& req, std::function<void(const drogon::HttpResponsePtr&)>&& cb)
 {
+    // SRV-007: RBAC — mutations require "admin", "operator".
+    if (forbidden(req, std::move(cb), {"admin", "operator"}))
+        return;
+
     auto body = req->getJsonObject();
     std::string user_id = req->getAttributes()->get<std::string>("user_id");
     Schedule s;
@@ -71,6 +76,10 @@ void SchedulesController::get(const drogon::HttpRequestPtr& /*req*/, std::functi
 
 void SchedulesController::update(const drogon::HttpRequestPtr& req, std::function<void(const drogon::HttpResponsePtr&)>&& cb, std::string id)
 {
+    // SRV-007: RBAC — mutations require "admin", "operator".
+    if (forbidden(req, std::move(cb), {"admin", "operator"}))
+        return;
+
     std::string user_id = req->getAttributes()->get<std::string>("user_id");
     auto body = req->getJsonObject();
     Schedule s = svc_.get(id);
@@ -90,6 +99,10 @@ void SchedulesController::update(const drogon::HttpRequestPtr& req, std::functio
 
 void SchedulesController::remove(const drogon::HttpRequestPtr& req, std::function<void(const drogon::HttpResponsePtr&)>&& cb, std::string id)
 {
+    // SRV-007: RBAC — mutations require "admin", "operator".
+    if (forbidden(req, std::move(cb), {"admin", "operator"}))
+        return;
+
     std::string user_id = req->getAttributes()->get<std::string>("user_id");
     svc_.remove(id, user_id);
     Json::Value resp;
@@ -99,6 +112,10 @@ void SchedulesController::remove(const drogon::HttpRequestPtr& req, std::functio
 
 void SchedulesController::disable(const drogon::HttpRequestPtr& req, std::function<void(const drogon::HttpResponsePtr&)>&& cb, std::string id)
 {
+    // SRV-007: RBAC — mutations require "admin", "operator".
+    if (forbidden(req, std::move(cb), {"admin", "operator"}))
+        return;
+
     std::string user_id = req->getAttributes()->get<std::string>("user_id");
     svc_.set_enabled(id, false, user_id);
     Json::Value resp;
@@ -108,6 +125,10 @@ void SchedulesController::disable(const drogon::HttpRequestPtr& req, std::functi
 
 void SchedulesController::enable(const drogon::HttpRequestPtr& req, std::function<void(const drogon::HttpResponsePtr&)>&& cb, std::string id)
 {
+    // SRV-007: RBAC — mutations require "admin", "operator".
+    if (forbidden(req, std::move(cb), {"admin", "operator"}))
+        return;
+
     std::string user_id = req->getAttributes()->get<std::string>("user_id");
     svc_.set_enabled(id, true, user_id);
     Json::Value resp;

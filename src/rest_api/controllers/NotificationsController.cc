@@ -1,4 +1,5 @@
 #include "rest_api/controllers/NotificationsController.h"
+#include "rest_api/AccessControl.h"
 #include <drogon/HttpResponse.h>
 #include <json/json.h>
 
@@ -27,16 +28,24 @@ void NotificationsController::list(const drogon::HttpRequestPtr& /*req*/, std::f
     cb(drogon::HttpResponse::newHttpJsonResponse(resp));
 }
 
-void NotificationsController::mark_read(const drogon::HttpRequestPtr& /*req*/, std::function<void(const drogon::HttpResponsePtr&)>&& cb, std::string id)
+void NotificationsController::mark_read(const drogon::HttpRequestPtr& req, std::function<void(const drogon::HttpResponsePtr&)>&& cb, std::string id)
 {
+    // SRV-007: RBAC — mutations require "admin", "operator".
+    if (forbidden(req, std::move(cb), {"admin", "operator"}))
+        return;
+
     svc_.mark_read(id);
     Json::Value resp;
     resp["ok"] = true;
     cb(drogon::HttpResponse::newHttpJsonResponse(resp));
 }
 
-void NotificationsController::mark_all(const drogon::HttpRequestPtr& /*req*/, std::function<void(const drogon::HttpResponsePtr&)>&& cb)
+void NotificationsController::mark_all(const drogon::HttpRequestPtr& req, std::function<void(const drogon::HttpResponsePtr&)>&& cb)
 {
+    // SRV-007: RBAC — mutations require "admin", "operator".
+    if (forbidden(req, std::move(cb), {"admin", "operator"}))
+        return;
+
     svc_.mark_all_read();
     Json::Value resp;
     resp["ok"] = true;

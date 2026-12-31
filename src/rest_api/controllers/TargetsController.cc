@@ -1,4 +1,5 @@
 #include "rest_api/controllers/TargetsController.h"
+#include "rest_api/AccessControl.h"
 #include "util/Errors.h"
 #include <drogon/HttpResponse.h>
 #include <json/json.h>
@@ -51,6 +52,10 @@ void TargetsController::get_board(const drogon::HttpRequestPtr& /*req*/, std::fu
 
 void TargetsController::register_board(const drogon::HttpRequestPtr& req, std::function<void(const drogon::HttpResponsePtr&)>&& cb)
 {
+    // SRV-007: RBAC — mutations require "admin", "operator".
+    if (forbidden(req, std::move(cb), {"admin", "operator"}))
+        return;
+
     auto body = req->getJsonObject();
     Board b;
     if (body) {
@@ -68,6 +73,10 @@ void TargetsController::register_board(const drogon::HttpRequestPtr& req, std::f
 
 void TargetsController::update_board(const drogon::HttpRequestPtr& req, std::function<void(const drogon::HttpResponsePtr&)>&& cb)
 {
+    // SRV-007: RBAC — mutations require "admin", "operator".
+    if (forbidden(req, std::move(cb), {"admin", "operator"}))
+        return;
+
     auto body = req->getJsonObject();
     Board b;
     if (body) {
@@ -90,6 +99,10 @@ void TargetsController::update_board(const drogon::HttpRequestPtr& req, std::fun
 
 void TargetsController::heartbeat(const drogon::HttpRequestPtr& req, std::function<void(const drogon::HttpResponsePtr&)>&& cb)
 {
+    // SRV-007: RBAC — mutations require "admin", "operator".
+    if (forbidden(req, std::move(cb), {"admin", "operator"}))
+        return;
+
     auto board = svc_.get_board();
     if (board) {
         svc_.heartbeat(board->id, "online");
@@ -114,6 +127,10 @@ void TargetsController::heartbeat(const drogon::HttpRequestPtr& req, std::functi
 
 void TargetsController::delete_board(const drogon::HttpRequestPtr& req, std::function<void(const drogon::HttpResponsePtr&)>&& cb)
 {
+    // SRV-007: RBAC — mutations require "admin", "operator".
+    if (forbidden(req, std::move(cb), {"admin", "operator"}))
+        return;
+
     std::string user_id = req->getAttributes()->get<std::string>("user_id");
     try {
         svc_.remove_board(user_id);

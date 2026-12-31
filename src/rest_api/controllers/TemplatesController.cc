@@ -1,4 +1,5 @@
 #include "rest_api/controllers/TemplatesController.h"
+#include "rest_api/AccessControl.h"
 #include "util/Errors.h"
 #include <drogon/HttpResponse.h>
 #include <json/json.h>
@@ -55,6 +56,10 @@ void TemplatesController::list(const drogon::HttpRequestPtr& req, std::function<
 
 void TemplatesController::create(const drogon::HttpRequestPtr& req, std::function<void(const drogon::HttpResponsePtr&)>&& cb)
 {
+    // SRV-007: RBAC — mutations require "admin", "operator".
+    if (forbidden(req, std::move(cb), {"admin", "operator"}))
+        return;
+
     auto body = req->getJsonObject();
     std::string user_id = req->getAttributes()->get<std::string>("user_id");
     Template t;
@@ -92,6 +97,10 @@ void TemplatesController::get(const drogon::HttpRequestPtr& /*req*/, std::functi
 
 void TemplatesController::update(const drogon::HttpRequestPtr& req, std::function<void(const drogon::HttpResponsePtr&)>&& cb, std::string id)
 {
+    // SRV-007: RBAC — mutations require "admin", "operator".
+    if (forbidden(req, std::move(cb), {"admin", "operator"}))
+        return;
+
     std::string user_id = req->getAttributes()->get<std::string>("user_id");
     auto body = req->getJsonObject();
     Template t = svc_.get(id);
@@ -114,6 +123,10 @@ void TemplatesController::update(const drogon::HttpRequestPtr& req, std::functio
 
 void TemplatesController::remove(const drogon::HttpRequestPtr& req, std::function<void(const drogon::HttpResponsePtr&)>&& cb, std::string id)
 {
+    // SRV-007: RBAC — mutations require "admin", "operator".
+    if (forbidden(req, std::move(cb), {"admin", "operator"}))
+        return;
+
     std::string user_id = req->getAttributes()->get<std::string>("user_id");
     svc_.remove(id, user_id);
     Json::Value resp;
@@ -123,6 +136,10 @@ void TemplatesController::remove(const drogon::HttpRequestPtr& req, std::functio
 
 void TemplatesController::archive(const drogon::HttpRequestPtr& req, std::function<void(const drogon::HttpResponsePtr&)>&& cb, std::string id)
 {
+    // SRV-007: RBAC — mutations require "admin", "operator".
+    if (forbidden(req, std::move(cb), {"admin", "operator"}))
+        return;
+
     std::string user_id = req->getAttributes()->get<std::string>("user_id");
     svc_.archive(id, user_id);
     Json::Value resp;
@@ -130,8 +147,12 @@ void TemplatesController::archive(const drogon::HttpRequestPtr& req, std::functi
     cb(drogon::HttpResponse::newHttpJsonResponse(resp));
 }
 
-void TemplatesController::instantiate(const drogon::HttpRequestPtr& /*req*/, std::function<void(const drogon::HttpResponsePtr&)>&& cb, std::string id)
+void TemplatesController::instantiate(const drogon::HttpRequestPtr& req, std::function<void(const drogon::HttpResponsePtr&)>&& cb, std::string id)
 {
+    // SRV-007: RBAC — mutations require "admin", "operator".
+    if (forbidden(req, std::move(cb), {"admin", "operator"}))
+        return;
+
     // Returns a draft TestConfig JSON derived from this template.
     std::string config_json = svc_.instantiate_to_json(id);
     Json::Value resp;
