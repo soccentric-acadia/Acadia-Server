@@ -147,7 +147,7 @@ int main()
     // SRV-032/SRV-033: the run dispatcher sends queued runs to connected
     // boards (ConfigureRun/StartRun) and routes cancel/pause/resume control
     // messages to the dispatching board.
-    acadia::orchestration::RunDispatcher run_dispatcher{run_svc, *client_registry};
+    acadia::orchestration::RunDispatcher run_dispatcher{run_svc, *client_registry, &mod_svc};
     run_svc.set_run_completed_cb([&run_dispatcher](const std::string& run_id, const std::string& status) {
         run_dispatcher.on_run_completed(run_id, status);
     });

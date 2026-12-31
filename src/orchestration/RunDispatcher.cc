@@ -4,6 +4,7 @@
 #include "orchestration/RunDispatcher.h"
 
 #include "services/RunService.h"
+#include "services/ModuleService.h"
 
 #include <google/protobuf/any.pb.h>
 #include <google/protobuf/descriptor.h>
@@ -61,8 +62,9 @@ std::vector<std::string> test_names_of(const Json::Value& entry)
 
 } // namespace
 
-RunDispatcher::RunDispatcher(acadia::RunService& run_svc, acadia::grpc::ClientRegistry& registry)
-    : run_svc_(run_svc), registry_(registry)
+RunDispatcher::RunDispatcher(acadia::RunService& run_svc, acadia::grpc::ClientRegistry& registry,
+                             const acadia::ModuleService* module_svc)
+    : run_svc_(run_svc), registry_(registry), module_svc_(module_svc)
 {
 }
 
@@ -147,6 +149,19 @@ void RunDispatcher::dispatch_run(const acadia::Run& run)
             run_mode_.erase(run.id);
             run_svc_.complete_run(run.id, "failed", "config snapshot contains no runnable modules");
             return;
+        }
+        // BUG-058: validate every module id against the registry.
+        if (module_svc_) {
+            for (const auto& pm : pending_modules_[run.id]) {
+                if (!module_svc_->validate(pm.module_id)) {
+                    spdlog::error("RunDispatcher: run {} references unknown module '{}'", run.id, pm.module_id);
+                    pending_modules_.erase(run.id);
+                    run_mode_.erase(run.id);
+                    initialised_.erase(run.id);
+                    run_svc_.complete_run(run.id, "failed", "unknown module: " + pm.module_id);
+                    return;
+                }
+            }
         }
     }
 

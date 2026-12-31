@@ -32,6 +32,7 @@ namespace acadia
 {
 struct Run;
 class RunService;
+class ModuleService;
 }
 
 namespace acadia::orchestration
@@ -40,7 +41,8 @@ namespace acadia::orchestration
 class RunDispatcher
 {
   public:
-    RunDispatcher(acadia::RunService& run_svc, acadia::grpc::ClientRegistry& registry);
+    RunDispatcher(acadia::RunService& run_svc, acadia::grpc::ClientRegistry& registry,
+                  const acadia::ModuleService* module_svc = nullptr);
     ~RunDispatcher();
 
     RunDispatcher(const RunDispatcher&) = delete;
@@ -72,6 +74,7 @@ class RunDispatcher
                          const std::vector<std::string>& test_names);
 
     acadia::RunService& run_svc_;
+    const acadia::ModuleService* module_svc_ = nullptr;
     acadia::grpc::ClientRegistry& registry_;
 
     std::atomic<bool> running_{false};
