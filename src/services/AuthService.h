@@ -42,6 +42,12 @@ class AuthService
     // Delete a session token (logout).
     void delete_session(const std::string& token);
 
+    // SEC-012: revoke every session AND API token of a user (logout-all).
+    void logout_all(const std::string& user_id);
+
+    // SEC-012: revoke one bearer API token by plaintext (logout with token).
+    void revoke_token_by_plaintext(const std::string& plaintext_token);
+
     // Create a new API token with optional expiry + scopes (SRV-013).
     // Returns {record, plaintext_token}.
     std::pair<ApiToken, std::string> create_api_token(const std::string& user_id, const std::string& name,

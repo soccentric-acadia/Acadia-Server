@@ -143,6 +143,25 @@ void AuthService::delete_session(const std::string& token)
         session_repo_.delete_token(token);
 }
 
+void AuthService::logout_all(const std::string& user_id)
+{
+    if (user_id.empty())
+        return;
+    session_repo_.delete_for_user(user_id);
+    token_repo_.revoke_for_user(user_id);
+    audit_repo_.log(user_id, "auth.logout_all", "user", user_id, "{}");
+}
+
+void AuthService::revoke_token_by_plaintext(const std::string& plaintext_token)
+{
+    if (plaintext_token.empty())
+        return;
+    std::string hash = util::sha256_hex(plaintext_token);
+    auto tok = token_repo_.find_by_hash(hash);
+    if (tok)
+        token_repo_.revoke(tok->id);
+}
+
 std::pair<ApiToken, std::string> AuthService::create_api_token(const std::string& user_id, const std::string& name,
                                                                 std::optional<std::chrono::system_clock::time_point> expires_at, const std::string& scopes)
 {

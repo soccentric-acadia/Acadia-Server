@@ -94,6 +94,11 @@ void AuthController::logout(const drogon::HttpRequestPtr& req, std::function<voi
     if (auto sc = req->getCookie(AuthService::kSessionCookie); !sc.empty()) {
         svc_.delete_session(sc);
     }
+    // SEC-012: if a bearer token was presented, revoke it too.
+    std::string auth_header = req->getHeader("Authorization");
+    if (auth_header.rfind("Bearer ", 0) == 0) {
+        svc_.revoke_token_by_plaintext(auth_header.substr(7));
+    }
     if (auto session = req->getSession())
         session->clear();
     Json::Value body_out;
@@ -102,6 +107,24 @@ void AuthController::logout(const drogon::HttpRequestPtr& req, std::function<voi
     drogon::Cookie expired{AuthService::kSessionCookie, ""};
     expired.setPath("/");
     expired.setMaxAge(-1); // expired
+    expired.setHttpOnly(true);
+    expired.setSecure(cookie_secure_);
+    json_resp->addCookie(std::move(expired));
+    cb(json_resp);
+}
+
+void AuthController::logout_all(const drogon::HttpRequestPtr& req, std::function<void(const drogon::HttpResponsePtr&)>&& cb)
+{
+    std::string user_id = req->getAttributes()->get<std::string>("user_id");
+    svc_.logout_all(user_id);
+    if (auto session = req->getSession())
+        session->clear();
+    Json::Value body_out;
+    body_out["ok"] = true;
+    auto json_resp = drogon::HttpResponse::newHttpJsonResponse(body_out);
+    drogon::Cookie expired{AuthService::kSessionCookie, ""};
+    expired.setPath("/");
+    expired.setMaxAge(-1);
     expired.setHttpOnly(true);
     expired.setSecure(cookie_secure_);
     json_resp->addCookie(std::move(expired));

@@ -21,6 +21,7 @@ class AuthController : public drogon::HttpController<AuthController, false>
     // operation requires an authenticated session/token.
     ADD_METHOD_TO(AuthController::login, "/api/v1/auth/login", drogon::Post);
     ADD_METHOD_TO(AuthController::logout, "/api/v1/auth/logout", "AuthFilter", drogon::Post);
+    ADD_METHOD_TO(AuthController::logout_all, "/api/v1/auth/logout-all", "AuthFilter", drogon::Post);
     ADD_METHOD_TO(AuthController::create_token, "/api/v1/auth/tokens", "AuthFilter", drogon::Post);
     ADD_METHOD_TO(AuthController::list_tokens, "/api/v1/auth/tokens", "AuthFilter", drogon::Get);
     ADD_METHOD_TO(AuthController::revoke_token, "/api/v1/auth/tokens/{id}", "AuthFilter", drogon::Delete);
@@ -29,6 +30,7 @@ class AuthController : public drogon::HttpController<AuthController, false>
 
     void login(const drogon::HttpRequestPtr&, std::function<void(const drogon::HttpResponsePtr&)>&&);
     void logout(const drogon::HttpRequestPtr&, std::function<void(const drogon::HttpResponsePtr&)>&&);
+    void logout_all(const drogon::HttpRequestPtr&, std::function<void(const drogon::HttpResponsePtr&)>&&);
     void create_token(const drogon::HttpRequestPtr&, std::function<void(const drogon::HttpResponsePtr&)>&&);
     void list_tokens(const drogon::HttpRequestPtr&, std::function<void(const drogon::HttpResponsePtr&)>&&);
     void revoke_token(const drogon::HttpRequestPtr&, std::function<void(const drogon::HttpResponsePtr&)>&&, std::string id);
