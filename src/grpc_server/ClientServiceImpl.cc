@@ -507,8 +507,17 @@ void ClientServiceImpl::handle_log_batch(const acadia::stream::LogBatch& batch, 
     if (log_writer_thread.joinable())
         log_writer_thread.join();
 
-    if (registry_ && !board_id.empty())
+    if (registry_ && !board_id.empty()) {
+        // BUG-115: the board disconnected mid-run — fail runs it still owns so
+        // they do not stay 'running' forever.
+        for (const auto& rid : registry_->RunsForBoard(board_id)) {
+            try {
+                run_svc_.complete_run(rid, "failed", "board disconnected during run");
+            } catch (...) {}
+            registry_->ReleaseRun(rid);
+        }
         registry_->Unregister(board_id, stream);
+    }
 
     spdlog::info("client_svc: stream ended (cancelled={})", ctx->IsCancelled());
     return ::grpc::Status::OK;

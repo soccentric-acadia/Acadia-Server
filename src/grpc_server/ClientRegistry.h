@@ -44,6 +44,8 @@ class ClientRegistry
     void AssignRun(const std::string& run_id, const std::string& board_id);
     std::string RunOwner(const std::string& run_id) const;
     void ReleaseRun(const std::string& run_id);
+    // BUG-115: run ids owned by a board (for cleanup on disconnect).
+    std::vector<std::string> RunsForBoard(const std::string& board_id) const;
 
   private:
     mutable std::mutex mu_;

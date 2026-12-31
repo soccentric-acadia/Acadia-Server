@@ -92,4 +92,13 @@ void ClientRegistry::ReleaseRun(const std::string& run_id)
     run_owner_.erase(run_id);
 }
 
+std::vector<std::string> ClientRegistry::RunsForBoard(const std::string& board_id) const
+{
+    std::lock_guard<std::mutex> lk(mu_);
+    std::vector<std::string> out;
+    for (const auto& [rid, bid] : run_owner_)
+        if (bid == board_id) out.push_back(rid);
+    return out;
+}
+
 } // namespace acadia::grpc
