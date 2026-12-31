@@ -156,6 +156,25 @@ static void append_csv_rows(std::ostringstream& out, const Result& r, const std:
     }
 }
 
+
+// SEC-006: HTML-escape a value before interpolating it into a report.
+static std::string html_escape(const std::string& in)
+{
+    std::string out;
+    out.reserve(in.size() + 16);
+    for (char c : in) {
+        switch (c) {
+        case '&': out += "&amp;"; break;
+        case '<': out += "&lt;"; break;
+        case '>': out += "&gt;"; break;
+        case '"': out += "&quot;"; break;
+        case '\'': out += "&#39;"; break;
+        default: out += c; break;
+        }
+    }
+    return out;
+}
+
 // ── Controller methods ────────────────────────────────────────────────────────
 
 RunsController::RunsController(RunService& svc, ConfigService& cfg_svc) : svc_(svc), cfg_svc_(cfg_svc)
@@ -535,29 +554,29 @@ void RunsController::report(const drogon::HttpRequestPtr& req, std::function<voi
 
         std::ostringstream html;
         html << "<!DOCTYPE html><html><head><meta charset=\"utf-8\">"
-             << "<title>Acadia Report — " << run.name << "</title>"
+             << "<title>Acadia Report — " << html_escape(run.name) << "</title>"
              << "<style>body{font-family:sans-serif;margin:2rem}table{border-collapse:collapse;width:100%}"
              << "th,td{border:1px solid #ccc;padding:.5rem .75rem;text-align:left}"
              << "th{background:#f5f5f5}.pass{color:#16a34a}.fail{color:#dc2626}</style></head><body>"
              << "<h1>Acadia Run Report</h1>"
              << "<table><tr><th>Field</th><th>Value</th></tr>"
-             << "<tr><td>Run ID</td><td>" << run.id << "</td></tr>"
-             << "<tr><td>Name</td><td>" << run.name << "</td></tr>"
-             << "<tr><td>Mode</td><td>" << run.mode << "</td></tr>"
-             << "<tr><td>Status</td><td>" << run.status << "</td></tr>"
-             << "<tr><td>Started</td><td>" << run.started_at << "</td></tr>"
-             << "<tr><td>Ended</td><td>" << run.ended_at << "</td></tr>"
+             << "<tr><td>Run ID</td><td>" << html_escape(run.id) << "</td></tr>"
+             << "<tr><td>Name</td><td>" << html_escape(run.name) << "</td></tr>"
+             << "<tr><td>Mode</td><td>" << html_escape(run.mode) << "</td></tr>"
+             << "<tr><td>Status</td><td>" << html_escape(run.status) << "</td></tr>"
+             << "<tr><td>Started</td><td>" << html_escape(run.started_at) << "</td></tr>"
+             << "<tr><td>Ended</td><td>" << html_escape(run.ended_at) << "</td></tr>"
              << "</table><h2>Module Results</h2>"
              << "<table><tr><th>Module</th><th>Pass</th><th>Fail</th></tr>";
         for (const auto& [mod, pc] : pass_count) {
             int fc = fail_count.count(mod) ? fail_count.at(mod) : 0;
-            html << "<tr><td>" << mod << "</td>"
+            html << "<tr><td>" << html_escape(mod) << "</td>"
                  << "<td class=\"pass\">" << pc << "</td>"
                  << "<td class=\"" << (fc > 0 ? "fail" : "pass") << "\">" << fc << "</td></tr>";
         }
         for (const auto& [mod, fc] : fail_count) {
             if (!pass_count.count(mod)) {
-                html << "<tr><td>" << mod << "</td><td class=\"pass\">0</td>"
+                html << "<tr><td>" << html_escape(mod) << "</td><td class=\"pass\">0</td>"
                      << "<td class=\"fail\">" << fc << "</td></tr>";
             }
         }
