@@ -26,6 +26,7 @@ class ScheduleRepository
     Schedule create(const Schedule& s);
     std::optional<Schedule> find_by_id(const std::string& id);
     std::vector<Schedule> list_enabled();
+    std::vector<Schedule> list_all();
     std::vector<Schedule> list_due(const std::string& now_ts);
     void update(const Schedule& s);
     void set_enabled(const std::string& id, bool enabled);

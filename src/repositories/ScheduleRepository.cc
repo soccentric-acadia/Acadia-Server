@@ -59,6 +59,17 @@ std::vector<Schedule> ScheduleRepository::list_enabled()
     return out;
 }
 
+std::vector<Schedule> ScheduleRepository::list_all()
+{
+    auto db = db::get_db_client();
+    auto rows = db->execSqlSync("SELECT id, template_id::TEXT, cron_expression, run_at::TEXT, enabled, "
+                                " last_run_at::TEXT, next_run_at::TEXT, created_at::TEXT, created_by::TEXT"
+                                " FROM schedules ORDER BY created_at DESC");
+    std::vector<Schedule> out;
+    for (const auto& r : rows) out.push_back(row_to_sched(r));
+    return out;
+}
+
 std::vector<Schedule> ScheduleRepository::list_due(const std::string& now_ts)
 {
     auto db = db::get_db_client();

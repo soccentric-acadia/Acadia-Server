@@ -27,9 +27,14 @@ SchedulesController::SchedulesController(ScheduleService& svc) : svc_(svc)
 {
 }
 
-void SchedulesController::list(const drogon::HttpRequestPtr& /*req*/, std::function<void(const drogon::HttpResponsePtr&)>&& cb)
+void SchedulesController::list(const drogon::HttpRequestPtr& req, std::function<void(const drogon::HttpResponsePtr&)>&& cb)
 {
-    auto items = svc_.list_enabled();
+    // BUG-042: allow listing disabled schedules via ?all=true.
+    std::vector<Schedule> items;
+    if (req->getParameter("all") == "true")
+        items = svc_.list_all();
+    else
+        items = svc_.list_enabled();
     Json::Value arr{Json::arrayValue};
     for (const auto& s : items)
         arr.append(schedule_to_json(s));
@@ -54,10 +59,17 @@ void SchedulesController::create(const drogon::HttpRequestPtr& req, std::functio
         s.run_at = (*body)["run_at"].asString();
         s.enabled = (*body).get("enabled", true).asBool();
     }
-    auto created = svc_.create(s, user_id);
-    auto resp = drogon::HttpResponse::newHttpJsonResponse(schedule_to_json(created));
-    resp->setStatusCode(drogon::k201Created);
-    cb(resp);
+    try {
+        auto created = svc_.create(s, user_id);
+        auto resp = drogon::HttpResponse::newHttpJsonResponse(schedule_to_json(created));
+        resp->setStatusCode(drogon::k201Created);
+        cb(resp);
+    }
+    catch (const ValidationError& e) {
+        Json::Value err; err["error"] = e.what();
+        auto r = drogon::HttpResponse::newHttpJsonResponse(err);
+        r->setStatusCode(drogon::k422UnprocessableEntity); cb(r);
+    }
 }
 
 void SchedulesController::get(const drogon::HttpRequestPtr& /*req*/, std::function<void(const drogon::HttpResponsePtr&)>&& cb, std::string id)
@@ -96,8 +108,20 @@ void SchedulesController::update(const drogon::HttpRequestPtr& req, std::functio
         if ((*body).isMember("enabled"))
             s.enabled = (*body)["enabled"].asBool();
     }
-    auto updated = svc_.update(s, user_id);
-    cb(drogon::HttpResponse::newHttpJsonResponse(schedule_to_json(updated)));
+    try {
+        auto updated = svc_.update(s, user_id);
+        cb(drogon::HttpResponse::newHttpJsonResponse(schedule_to_json(updated)));
+    }
+    catch (const ValidationError& e) {
+        Json::Value err; err["error"] = e.what();
+        auto r = drogon::HttpResponse::newHttpJsonResponse(err);
+        r->setStatusCode(drogon::k422UnprocessableEntity); cb(r);
+    }
+    catch (const NotFoundError& e) {
+        Json::Value err; err["error"] = e.what();
+        auto r = drogon::HttpResponse::newHttpJsonResponse(err);
+        r->setStatusCode(drogon::k404NotFound); cb(r);
+    }
 }
 
 void SchedulesController::remove(const drogon::HttpRequestPtr& req, std::function<void(const drogon::HttpResponsePtr&)>&& cb, std::string id)

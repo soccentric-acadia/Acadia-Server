@@ -15,6 +15,7 @@ class ScheduleService
     Schedule create(const Schedule& s, const std::string& actor_user_id);
     Schedule get(const std::string& id);
     std::vector<Schedule> list_enabled();
+    std::vector<Schedule> list_all();
     Schedule update(const Schedule& s, const std::string& actor_user_id);
     void set_enabled(const std::string& id, bool enabled, const std::string& actor_user_id);
     void remove(const std::string& id, const std::string& actor_user_id);
