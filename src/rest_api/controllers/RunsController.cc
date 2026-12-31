@@ -38,15 +38,23 @@ static Json::Value parse_json_or_throw(const std::string& s)
 // Mapping to proto ExecutionMode: single_shot=1, long_run=2, monitoring=3, event=4
 static std::string normalize_mode(const std::string& raw)
 {
+    // BUG-091: return the DB enum values (runs.mode CHECK allows
+    // single_shot/long_term/monitoring/event_based) while accepting the
+    // dashboard's long_run/event aliases.
     if (raw == "single_shot" || raw == "1")
         return "single_shot";
-    if (raw == "long_run" || raw == "2")
-        return "long_run";
+    if (raw == "long_run" || raw == "long_term" || raw == "2")
+        return "long_term";
     if (raw == "monitoring" || raw == "3")
         return "monitoring";
-    if (raw == "event" || raw == "4")
-        return "event";
+    if (raw == "event" || raw == "event_based" || raw == "4")
+        return "event_based";
     return raw.empty() ? "single_shot" : raw;
+}
+
+static bool valid_mode(const std::string& m)
+{
+    return m == "single_shot" || m == "long_term" || m == "monitoring" || m == "event_based";
 }
 
 // ── Helpers ───────────────────────────────────────────────────────────────────
@@ -151,9 +159,8 @@ static std::string csv_field(const std::string& s)
 // Subtests add a leading parent_result_id column.
 static void append_csv_rows(std::ostringstream& out, const Result& r, const std::string& parent_id = "")
 {
-    if (!parent_id.empty()) {
-        out << csv_field(parent_id) << ",";
-    }
+    // BUG-032: ALWAYS emit parent_result_id so every row matches the header.
+    out << csv_field(parent_id) << ",";
     out << csv_field(r.run_id) << "," << csv_field(r.module_id) << "," << csv_field(r.test_id) << "," << csv_field(r.test_name) << "," << r.sequence << ","
         << csv_field(r.timestamp) << "," << r.duration_ns << "," << util::status_to_string(r.status) << "," << util::severity_to_string(r.severity) << ","
         << csv_field(r.error_message) << "," << csv_field(r.reason_json) << "," << csv_field(r.metrics_json) << "," << csv_field(r.monitoring_json) << ","
@@ -206,7 +213,11 @@ void RunsController::list(const drogon::HttpRequestPtr& req, std::function<void(
         arr.append(run_to_json(r));
     Json::Value resp;
     resp["runs"] = arr;
-    resp["total"] = static_cast<int>(runs.size());
+    // BUG-031: report the true total for the filter, not the page size.
+    RunFilter count_f = f;
+    count_f.limit = 1000000;
+    count_f.offset = 0;
+    resp["total"] = static_cast<int>(svc_.list_runs(count_f).size());
     cb(drogon::HttpResponse::newHttpJsonResponse(resp));
 }
 
@@ -219,7 +230,27 @@ void RunsController::create(const drogon::HttpRequestPtr& req, std::function<voi
     auto body = req->getJsonObject();
     std::string config_id = body ? (*body)["config_id"].asString() : "";
     std::string mode = normalize_mode(body ? (*body)["mode"].asString() : "single_shot");
+    // BUG-030: accept an optional run name.
+    std::string name = body ? (*body)["name"].asString() : "";
     std::string user_id = req->getAttributes()->get<std::string>("user_id");
+
+    // BUG-030/091: validate required config_id and mode.
+    if (config_id.empty()) {
+        Json::Value err;
+        err["error"] = "config_id is required";
+        auto r = drogon::HttpResponse::newHttpJsonResponse(err);
+        r->setStatusCode(drogon::k400BadRequest);
+        cb(r);
+        return;
+    }
+    if (!valid_mode(mode)) {
+        Json::Value err;
+        err["error"] = "invalid mode (single_shot|long_term|monitoring|event_based)";
+        auto r = drogon::HttpResponse::newHttpJsonResponse(err);
+        r->setStatusCode(drogon::k400BadRequest);
+        cb(r);
+        return;
+    }
 
     // SRV-032/SRV-140 companion fix: start_run previously stored the RAW
     // config_id string as the "snapshot"; the RunDispatcher parses snapshot
@@ -243,7 +274,7 @@ void RunsController::create(const drogon::HttpRequestPtr& req, std::function<voi
         snapshot_json = config_id;
     }
 
-    auto run = svc_.start_run(snapshot_json, mode, mode, user_id);
+    auto run = svc_.start_run(snapshot_json, mode, name.empty() ? mode : name, user_id);
     cb(drogon::HttpResponse::newHttpJsonResponse(run_to_json(run)));
 }
 
@@ -537,11 +568,22 @@ void RunsController::export_run(const drogon::HttpRequestPtr& req, std::function
     if (fmt.empty())
         fmt = "json";
 
-    ResultFilter f;
-    f.run_id = id;
-    f.top_level_only = false; // Include subtests in exports.
-    f.limit = 10000;
-    auto rows = svc_.get_results(f);
+    // BUG-033: page through all results instead of truncating at 10k.
+    std::vector<Result> rows;
+    {
+        ResultFilter f;
+        f.run_id = id;
+        f.top_level_only = false; // Include subtests in exports.
+        f.limit = 1000;
+        f.offset = 0;
+        while (true) {
+            auto page = svc_.get_results(f);
+            if (page.empty()) break;
+            rows.insert(rows.end(), page.begin(), page.end());
+            if (static_cast<int>(page.size()) < f.limit) break;
+            f.offset += f.limit;
+        }
+    }
 
     auto resp = drogon::HttpResponse::newHttpResponse();
     if (fmt == "csv") {
@@ -582,11 +624,22 @@ void RunsController::report(const drogon::HttpRequestPtr& req, std::function<voi
 
     try {
         auto run = svc_.get_run(id);
-        ResultFilter f;
-        f.run_id = id;
-        f.top_level_only = true;
-        f.limit = 10000;
-        auto rows = svc_.get_results(f);
+        // BUG-033: page through all results instead of truncating at 10k.
+        std::vector<Result> rows;
+        {
+            ResultFilter f;
+            f.run_id = id;
+            f.top_level_only = true;
+            f.limit = 1000;
+            f.offset = 0;
+            while (true) {
+                auto page = svc_.get_results(f);
+                if (page.empty()) break;
+                rows.insert(rows.end(), page.begin(), page.end());
+                if (static_cast<int>(page.size()) < f.limit) break;
+                f.offset += f.limit;
+            }
+        }
 
         // Build pass/fail counts per module using numeric status codes.
         // PASS=1, all others count as failures for the report summary.
