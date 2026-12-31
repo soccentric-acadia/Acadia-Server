@@ -1,5 +1,6 @@
 #include "grpc_server/ClientServiceImpl.h"
 #include "util/Time.h"
+#include "util/Hash.h"
 
 #include "google/protobuf/any.pb.h"
 
@@ -49,7 +50,9 @@ ClientServiceImpl::ClientServiceImpl(RunService& run_svc, LogService& log_svc, s
         spdlog::warn("stream auth: missing x-acadia-stream-token metadata");
         return {::grpc::StatusCode::UNAUTHENTICATED, "missing x-acadia-stream-token metadata"};
     }
-    if (it->second != expected_token) {
+    // SEC-015: constant-time comparison to avoid leaking token bytes via timing.
+    std::string_view presented(it->second.data(), it->second.size());
+    if (!acadia::util::secure_compare(presented, expected_token)) {
         spdlog::warn("stream auth: token mismatch");
         return {::grpc::StatusCode::UNAUTHENTICATED, "invalid stream token"};
     }
