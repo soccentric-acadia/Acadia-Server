@@ -297,7 +297,7 @@ void ClientServiceImpl::handle_log_batch(const acadia::stream::LogBatch& batch, 
                     auto* ack = ack_msg.mutable_batch_ack();
                     ack->set_run_id(work->run_id);
                     ack->set_batch_seq(work->batch_seq);
-                    stream->Write(ack_msg);
+                    (registry_ ? registry_->WriteSafe(stream, ack_msg) : stream->Write(ack_msg));
                 }
                 continue;
             }
@@ -370,7 +370,7 @@ void ClientServiceImpl::handle_log_batch(const acadia::stream::LogBatch& batch, 
                     auto* ack = ack_msg.mutable_batch_ack();
                     ack->set_run_id(work->run_id);
                     ack->set_batch_seq(work->batch_seq);
-                    if (!stream->Write(ack_msg)) {
+                    if (!(registry_ ? registry_->WriteSafe(stream, ack_msg) : stream->Write(ack_msg))) {
                         spdlog::warn("client_svc: failed to send duplicate BatchAck run_id={}", work->run_id);
                     }
                 }
@@ -412,7 +412,7 @@ void ClientServiceImpl::handle_log_batch(const acadia::stream::LogBatch& batch, 
                 auto* ack = ack_msg.mutable_batch_ack();
                 ack->set_run_id(work->run_id);
                 ack->set_batch_seq(work->batch_seq);
-                if (!stream->Write(ack_msg)) {
+                if (!(registry_ ? registry_->WriteSafe(stream, ack_msg) : stream->Write(ack_msg))) {
                     spdlog::warn("client_svc: failed to send BatchAck run_id={}", work->run_id);
                 }
             }
@@ -453,7 +453,7 @@ void ClientServiceImpl::handle_log_batch(const acadia::stream::LogBatch& batch, 
             auto* ack = ack_msg.mutable_log_batch_ack();
             ack->set_run_id(batch.run_id());
             ack->set_batch_seq(batch.batch_seq());
-            if (!stream->Write(ack_msg)) {
+            if (!(registry_ ? registry_->WriteSafe(stream, ack_msg) : stream->Write(ack_msg))) {
                 spdlog::warn("client_svc: failed to send LogBatchAck run_id={}", batch.run_id());
             }
             break;

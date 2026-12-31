@@ -15,7 +15,11 @@ void ClientRegistry::Register(const std::string& board_id, Stream* stream)
 void ClientRegistry::Unregister(const std::string& board_id)
 {
     std::lock_guard<std::mutex> lk(mu_);
-    streams_.erase(board_id);
+    auto it = streams_.find(board_id);
+    if (it != streams_.end()) {
+        write_mu_.erase(it->second);
+        streams_.erase(it);
+    }
 }
 
 bool ClientRegistry::Has(const std::string& board_id) const
@@ -47,6 +51,21 @@ bool ClientRegistry::SendControl(const std::string& board_id, acadia::stream::Se
         }
         stream = it->second;
     }
+    return WriteSafe(stream, msg);
+}
+
+bool ClientRegistry::WriteSafe(Stream* stream, const acadia::stream::ServerMessage& msg)
+{
+    if (!stream)
+        return false;
+    std::shared_ptr<std::mutex> mtx;
+    {
+        std::lock_guard<std::mutex> lk(mu_);
+        auto& slot = write_mu_[stream];
+        if (!slot) slot = std::make_shared<std::mutex>();
+        mtx = slot;
+    }
+    std::lock_guard<std::mutex> wl(*mtx);
     return stream->Write(msg);
 }
 
