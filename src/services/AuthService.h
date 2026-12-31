@@ -95,6 +95,8 @@ class AuthService
     User create_user(const std::string& username, const std::string& password, const std::string& role);
     void set_user_role(const std::string& user_id, const std::string& role, const std::string& actor);
     void delete_user(const std::string& user_id, const std::string& actor);
+    // BUG-116: admin password reset (forces re-auth by revoking sessions/tokens).
+    void admin_reset_password(const std::string& user_id, const std::string& new_password, const std::string& actor);
 
   private:
     struct IpWindow

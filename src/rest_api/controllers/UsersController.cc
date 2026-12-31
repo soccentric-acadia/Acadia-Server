@@ -110,6 +110,28 @@ void UsersController::set_role(const drogon::HttpRequestPtr& req, std::function<
     }
 }
 
+void UsersController::reset_password(const drogon::HttpRequestPtr& req, std::function<void(const drogon::HttpResponsePtr&)>&& cb, std::string id)
+{
+    if (!has_role(req, {"admin"})) {
+        Json::Value err; err["error"] = "Forbidden: admin role required";
+        auto r = drogon::HttpResponse::newHttpJsonResponse(err); r->setStatusCode(drogon::k403Forbidden); cb(r); return;
+    }
+    auto body = req->getJsonObject();
+    std::string new_pw = body ? (*body)["password"].asString() : "";
+    std::string actor = req->getAttributes()->get<std::string>("user_id");
+    try {
+        auth_.admin_reset_password(id, new_pw, actor);
+        Json::Value resp; resp["ok"] = true;
+        cb(drogon::HttpResponse::newHttpJsonResponse(resp));
+    }
+    catch (const AuthError& e) {
+        std::string msg = e.what();
+        auto code = (msg.find("not found") != std::string::npos) ? drogon::k404NotFound : drogon::k400BadRequest;
+        Json::Value err; err["error"] = msg;
+        auto r = drogon::HttpResponse::newHttpJsonResponse(err); r->setStatusCode(code); cb(r);
+    }
+}
+
 void UsersController::remove(const drogon::HttpRequestPtr& req, std::function<void(const drogon::HttpResponsePtr&)>&& cb, std::string id)
 {
     if (invalid_uuid(id, std::function<void(const drogon::HttpResponsePtr&)>(cb))) return;

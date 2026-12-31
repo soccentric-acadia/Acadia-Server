@@ -400,6 +400,20 @@ void AuthService::set_user_role(const std::string& user_id, const std::string& r
     audit_repo_.log(actor, "user.role_changed", "user", user_id, json_audit("role", role));
 }
 
+void AuthService::admin_reset_password(const std::string& user_id, const std::string& new_password, const std::string& actor)
+{
+    auto u = user_repo_.find_by_id(user_id);
+    if (!u)
+        throw AuthError("user not found");
+    if (!password_policy_ok(new_password))
+        throw AuthError("password too weak: need at least 12 chars with upper, lower and a digit");
+    util::Argon2Params p{cfg_.argon2_mem_kib, cfg_.argon2_iter, cfg_.argon2_parallel};
+    user_repo_.update_password(user_id, util::argon2id_hash(new_password, p));
+    token_repo_.revoke_for_user(user_id);
+    session_repo_.delete_for_user(user_id);
+    audit_repo_.log(actor, "user.password_reset", "user", user_id, "{}");
+}
+
 void AuthService::delete_user(const std::string& user_id, const std::string& actor)
 {
     auto u = user_repo_.find_by_id(user_id);
