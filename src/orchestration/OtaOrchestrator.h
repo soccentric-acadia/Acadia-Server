@@ -4,6 +4,9 @@
 #include "services/OtaService.h"
 #include <atomic>
 #include <string>
+#include <unordered_set>
+#include <mutex>
+#include <vector>
 #include <thread>
 
 namespace acadia::orchestration
@@ -26,6 +29,11 @@ class OtaOrchestrator
     std::shared_ptr<acadia::grpc::ClientRegistry> registry_; // Task 97: real dispatch to board
     std::atomic<bool> running_{false};
     std::thread thread_;
+    // BUG-049: track in-flight upgrade ids so a pending upgrade is not
+    // re-processed on every poll, and run each upgrade without blocking the loop.
+    std::mutex inflight_mu_;
+    std::unordered_set<std::string> inflight_;
+    std::vector<std::thread> workers_;
 };
 
 } // namespace acadia::orchestration

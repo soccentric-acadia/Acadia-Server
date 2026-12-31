@@ -26,6 +26,12 @@ void OtaOrchestrator::stop()
     running_ = false;
     if (thread_.joinable())
         thread_.join();
+    // BUG-049: join any in-flight upgrade workers before destruction.
+    std::lock_guard<std::mutex> lk(inflight_mu_);
+    for (auto& w : workers_)
+        if (w.joinable())
+            w.join();
+    workers_.clear();
 }
 
 void OtaOrchestrator::loop()
@@ -34,8 +40,28 @@ void OtaOrchestrator::loop()
         try {
             auto pending = ota_svc_.list();
             for (const auto& u : pending) {
-                if (u.status == "pending") {
-                    process(u);
+                if (u.status != "pending")
+                    continue;
+                {
+                    std::lock_guard<std::mutex> lk(inflight_mu_);
+                    if (inflight_.count(u.id))
+                        continue;
+                    inflight_.insert(u.id);
+                }
+                // BUG-049: process each upgrade on its own worker thread so one
+                // slow/timeout upgrade does not block the loop or others.
+                workers_.emplace_back([this, u] {
+                    try { process(u); } catch (const std::exception& e) { spdlog::error("OtaOrchestrator worker: {}", e.what()); }
+                    std::lock_guard<std::mutex> lk(inflight_mu_);
+                    inflight_.erase(u.id);
+                });
+            }
+            // Prune finished worker threads.
+            {
+                std::lock_guard<std::mutex> lk(inflight_mu_);
+                if (inflight_.empty() && !workers_.empty()) {
+                    for (auto& w : workers_) if (w.joinable()) w.join();
+                    workers_.clear();
                 }
             }
         }
@@ -73,7 +99,7 @@ void OtaOrchestrator::process(const OtaUpgrade& u)
 
     // Wait up to a bounded window for the board to acknowledge (re-poll its
     // status via the OTA service, which the board's result frames update).
-    const int max_attempts = 6; // ~30s at 5s/poll
+    const int max_attempts = 6; // ~30s at 5s/poll (BUG-049: runs on a worker thread)
     int attempt = 0;
     while (attempt < max_attempts) {
         std::this_thread::sleep_for(std::chrono::seconds{5});
