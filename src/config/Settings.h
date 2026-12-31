@@ -75,6 +75,8 @@ struct OtaSettings
 {
     std::string storage_path = "/var/lib/acadia/ota";
     std::string signing_key_path; // empty = skip signature verification
+    // IVV-020: base URL the device uses to fetch the OTA artifact.
+    std::string public_url = "http://localhost:8080";
 };
 
 struct BackupSettings

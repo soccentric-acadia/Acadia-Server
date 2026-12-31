@@ -16,6 +16,7 @@
 #include "repositories/BoardRepository.h"
 #include "repositories/BatchDedupeRepository.h"
 #include "services/LogService.h"
+#include "services/OtaService.h"
 #include "services/RunService.h"
 
 #include "client_service.grpc.pb.h"
@@ -38,7 +39,8 @@ class ClientServiceImpl final : public acadia::stream::ClientService::Service
 {
   public:
     ClientServiceImpl(RunService& run_svc, LogService& log_svc, std::shared_ptr<ClientRegistry> registry, BoardRepository* board_repo,
-                      std::string stream_token = {}, std::size_t stream_queue_size = 1024, std::size_t log_queue_size = 4096);
+                      std::string stream_token = {}, std::size_t stream_queue_size = 1024, std::size_t log_queue_size = 4096,
+                      OtaService* ota_svc = nullptr);
 
     ::grpc::Status Connect(::grpc::ServerContext* ctx,
                            ::grpc::ServerReaderWriter<acadia::stream::ServerMessage, acadia::stream::ClientMessage>* stream) override;
@@ -61,6 +63,7 @@ class ClientServiceImpl final : public acadia::stream::ClientService::Service
     LogService& log_svc_;
     std::shared_ptr<ClientRegistry> registry_; // Task 85: control dispatch
     BoardRepository* board_repo_ = nullptr;
+    OtaService* ota_svc_ = nullptr; // IVV-020: OtaStatus frames update OTA state
     BatchDedupeRepository dedupe_repo_; // BUG-024: durable batch dedupe
     std::string stream_token_; // X2-003: required stream metadata token
     std::size_t stream_queue_size_ = 1024; // BUG-021

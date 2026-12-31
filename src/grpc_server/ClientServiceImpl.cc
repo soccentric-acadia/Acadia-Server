@@ -20,9 +20,11 @@ namespace acadia::grpc
 static constexpr std::size_t kQueueCapacity = 1024;
 
 ClientServiceImpl::ClientServiceImpl(RunService& run_svc, LogService& log_svc, std::shared_ptr<ClientRegistry> registry, BoardRepository* board_repo,
-                                     std::string stream_token, std::size_t stream_queue_size, std::size_t log_queue_size)
-    : run_svc_(run_svc), log_svc_(log_svc), registry_(std::move(registry)), board_repo_(board_repo), stream_token_(std::move(stream_token)),
-      stream_queue_size_(stream_queue_size ? stream_queue_size : 1024), log_queue_size_(log_queue_size ? log_queue_size : 4096)
+                                     std::string stream_token, std::size_t stream_queue_size, std::size_t log_queue_size,
+                                     OtaService* ota_svc)
+    : run_svc_(run_svc), log_svc_(log_svc), registry_(std::move(registry)), board_repo_(board_repo), ota_svc_(ota_svc),
+      stream_token_(std::move(stream_token)), stream_queue_size_(stream_queue_size ? stream_queue_size : 1024),
+      log_queue_size_(log_queue_size ? log_queue_size : 4096)
 {
 }
 
@@ -560,6 +562,23 @@ void ClientServiceImpl::handle_log_batch(const acadia::stream::LogBatch& batch, 
                 } catch (const std::exception& e) {
                     spdlog::warn("client_svc: NACK complete_run failed run_id={}: {}",
                                  ack.run_id(), e.what());
+                }
+            }
+            break;
+        }
+
+        case acadia::stream::ClientMessage::kOtaStatus: {
+            // IVV-020: device OTA progress/result updates the OTA record.
+            const auto& st = msg.ota_status();
+            spdlog::info("client_svc: OtaStatus upgrade_id={} status={} message={}",
+                         st.upgrade_id(), st.status(), st.message());
+            if (ota_svc_ && !st.upgrade_id().empty()) {
+                try {
+                    if (st.status() == "completed" || st.status() == "failed" || st.status() == "rolled_back") {
+                        ota_svc_->finalize(st.upgrade_id(), st.status(), st.message());
+                    }
+                } catch (const std::exception& e) {
+                    spdlog::warn("client_svc: OtaStatus finalize failed: {}", e.what());
                 }
             }
             break;

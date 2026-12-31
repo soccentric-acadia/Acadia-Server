@@ -134,6 +134,7 @@ Settings load_settings()
     // OTA
     s.ota.storage_path = env_str("ACADIA_OTA_STORAGE_PATH", "/var/lib/acadia/ota");
     s.ota.signing_key_path = env_str("ACADIA_OTA_SIGNING_KEY_PATH", "");
+    s.ota.public_url = env_str("ACADIA_PUBLIC_URL", "http://localhost:8080");
 
     // Backup (SRV-005)
     s.backup.dir = env_str("ACADIA_BACKUP_DIR", "/var/lib/acadia/backups");

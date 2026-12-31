@@ -232,6 +232,39 @@ void OtaController::trigger(const drogon::HttpRequestPtr& req, std::function<voi
     }
 }
 
+void OtaController::artifact(const drogon::HttpRequestPtr& req, std::function<void(const drogon::HttpResponsePtr&)>&& cb, std::string id)
+{
+    // IVV-020: serve the uploaded .swu to the device. The sha256 query must
+    // match the stored artifact_hash (the device got the URL + hash in OtaUpdate).
+    auto send_err = [&cb](const char* msg, drogon::HttpStatusCode code) {
+        Json::Value err;
+        err["error"] = msg;
+        auto resp = drogon::HttpResponse::newHttpJsonResponse(err);
+        resp->setStatusCode(code);
+        cb(resp);
+    };
+    if (invalid_uuid(id, std::function<void(const drogon::HttpResponsePtr&)>(cb))) return;
+    OtaUpgrade u;
+    try {
+        u = svc_.get(id);
+    } catch (const std::exception&) {
+        send_err("not found", drogon::k404NotFound);
+        return;
+    }
+    const std::string given = req->getParameter("sha256");
+    if (given.empty() || given != u.artifact_hash) {
+        send_err("sha256 mismatch", drogon::k403Forbidden);
+        return;
+    }
+    if (u.artifact_path.empty()) {
+        send_err("artifact path missing", drogon::k404NotFound);
+        return;
+    }
+    auto resp = drogon::HttpResponse::newFileResponse(u.artifact_path);
+    resp->addHeader("X-Acadia-Sha256", u.artifact_hash);
+    cb(resp);
+}
+
 void OtaController::rollback(const drogon::HttpRequestPtr& req, std::function<void(const drogon::HttpResponsePtr&)>&& cb, std::string id)
 {
     if (invalid_uuid(id, std::function<void(const drogon::HttpResponsePtr&)>(cb))) return;

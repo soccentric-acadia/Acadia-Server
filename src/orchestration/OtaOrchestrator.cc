@@ -5,8 +5,9 @@
 namespace acadia::orchestration
 {
 
-OtaOrchestrator::OtaOrchestrator(OtaService& ota_svc, std::shared_ptr<acadia::grpc::ClientRegistry> registry)
-    : ota_svc_(ota_svc), registry_(std::move(registry))
+OtaOrchestrator::OtaOrchestrator(OtaService& ota_svc, std::shared_ptr<acadia::grpc::ClientRegistry> registry,
+                                 std::string public_url)
+    : ota_svc_(ota_svc), registry_(std::move(registry)), public_url_(std::move(public_url))
 {
 }
 OtaOrchestrator::~OtaOrchestrator()
@@ -85,17 +86,27 @@ void OtaOrchestrator::process(const OtaUpgrade& u)
         return;
     }
 
-    // BUG-003: the HAL client_service.proto ServerMessage has no dedicated OTA
-    // command (configure/start/pause/resume/stop/restart/ack only).  Sending
-    // `start_run` here made the client treat the OTA upgrade as a test run,
-    // which is wrong.  Until an OTA command message exists in the proto we
-    // must not fabricate one — fail the upgrade with a clear, actionable error
-    // instead of dispatching a misleading StartRun.
-    spdlog::error("OtaOrchestrator: cannot dispatch OTA for id={} — no OTA command message in "
-                  "client_service.proto (needs a dedicated OTA/UpdateArtifact ServerMessage)",
-                  u.id);
-    ota_svc_.finalize(u.id, "failed", "OTA dispatch unavailable: client_service.proto has no OTA command message");
-    return;
+    // IVV-020: dispatch the dedicated OtaUpdate ServerMessage with the
+    // artifact download URL and hash; the device reports progress/result via
+    // OtaStatus messages, which ClientServiceImpl feeds into OtaService.
+    {
+        acadia::stream::ServerMessage msg;
+        auto* ota = msg.mutable_ota_update();
+        ota->set_upgrade_id(u.id);
+        std::string base = public_url_;
+        while (!base.empty() && base.back() == '/') base.pop_back();
+        ota->set_url(base + "/api/v1/ota/" + u.id + "/artifact");
+        ota->set_sha256(u.artifact_hash);
+        ota->set_version(u.to_version);
+        if (!registry_->SendControl(u.board_id, msg)) {
+            spdlog::warn("OtaOrchestrator: OtaUpdate for id={} board {} not delivered", u.id, u.board_id);
+            ota_svc_.finalize(u.id, "failed", "board not reachable for OTA dispatch");
+            return;
+        }
+        spdlog::info("OtaOrchestrator: OtaUpdate id={} dispatched to board {}", u.id, u.board_id);
+    }
+    // Wait up to a bounded window for the board to acknowledge (re-poll its
+    // status via the OTA service, which the board's OtaStatus frames update).
 
     // Wait up to a bounded window for the board to acknowledge (re-poll its
     // status via the OTA service, which the board's result frames update).

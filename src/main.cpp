@@ -140,7 +140,7 @@ int main()
     auto client_registry = std::make_shared<acadia::grpc::ClientRegistry>();
     acadia::orchestration::Scheduler scheduler{schedule_svc, run_svc, &template_svc};
     acadia::orchestration::TargetHeartbeat heartbeat{target_svc};
-    acadia::orchestration::OtaOrchestrator ota_orch{ota_svc, client_registry};
+    acadia::orchestration::OtaOrchestrator ota_orch{ota_svc, client_registry, settings.ota.public_url};
     acadia::RetentionScheduler retention{run_svc};
 
     // SRV-032/SRV-033: the run dispatcher sends queued runs to connected
@@ -172,7 +172,8 @@ int main()
     acadia::BoardRepository board_repo; // Task 91: durable board lifecycle
     acadia::grpc::HalServiceImpl hal_service{run_svc, log_svc, mod_svc, settings, client_registry};
     acadia::grpc::ClientServiceImpl client_service{run_svc, log_svc, client_registry, &board_repo, settings.auth.stream_token,
-                                                     settings.backpressure.stream_queue_size, settings.backpressure.log_queue_size};
+                                                     settings.backpressure.stream_queue_size, settings.backpressure.log_queue_size,
+                                                     &ota_svc};
     acadia::grpc::GrpcServerRunner grpc_runner{hal_service, client_service, settings.network};
 
     std::thread grpc_thread([&] {
