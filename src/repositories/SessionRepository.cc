@@ -1,5 +1,6 @@
 #include "repositories/SessionRepository.h"
 #include "db/DbClient.h"
+#include "util/Hash.h"
 
 #include <drogon/orm/DbClient.h>
 
@@ -19,28 +20,33 @@ std::time_t to_time_t(std::chrono::system_clock::time_point tp)
 void SessionRepository::create(const std::string& token, const std::string& user_id, std::chrono::system_clock::time_point expires_at)
 {
     auto db = db::get_db_client();
-    db->execSqlSync("INSERT INTO sessions (token, user_id, expires_at) VALUES ($1, $2::UUID, $3::TIMESTAMPTZ)", token.c_str(), user_id.c_str(),
+    // SEC-011: only the SHA-256 of the session token is stored so a DB read
+    // exposure cannot be used to hijack live sessions.
+    const std::string token_hash = util::sha256_hex(token);
+    db->execSqlSync("INSERT INTO sessions (token, user_id, expires_at) VALUES ($1, $2::UUID, $3::TIMESTAMPTZ)", token_hash.c_str(), user_id.c_str(),
                     static_cast<std::intmax_t>(to_time_t(expires_at)));
 }
 
 std::optional<std::string> SessionRepository::validate(const std::string& token)
 {
     auto db = db::get_db_client();
-    auto rows = db->execSqlSync("SELECT user_id FROM sessions WHERE token = $1 AND expires_at > NOW()", token.c_str());
+    const std::string token_hash = util::sha256_hex(token);
+    auto rows = db->execSqlSync("SELECT user_id FROM sessions WHERE token = $1 AND expires_at > NOW()", token_hash.c_str());
     if (rows.empty())
         return std::nullopt;
     const std::string user_id = rows[0]["user_id"].as<std::string>();
     // Debounced activity refresh (only writes when > 60 s stale).
     db->execSqlSync("UPDATE sessions SET last_seen_at = NOW()"
                     " WHERE token = $1 AND last_seen_at < NOW() - INTERVAL '60 seconds'",
-                    token.c_str());
+                    token_hash.c_str());
     return user_id;
 }
 
 void SessionRepository::delete_token(const std::string& token)
 {
     auto db = db::get_db_client();
-    db->execSqlSync("DELETE FROM sessions WHERE token = $1", token.c_str());
+    const std::string token_hash = util::sha256_hex(token);
+    db->execSqlSync("DELETE FROM sessions WHERE token = $1", token_hash.c_str());
 }
 
 void SessionRepository::delete_for_user(const std::string& user_id)
