@@ -16,6 +16,9 @@ struct LogEntry
     std::string message;
     std::string metadata_json;
     std::string run_id; // empty if not correlated
+    // IVV-067: batch correlation for the durable LogBatchAck (not persisted).
+    std::string batch_run_id;
+    int64_t batch_seq = 0;
 };
 
 struct LogFilter

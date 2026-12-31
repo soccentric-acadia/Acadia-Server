@@ -5,6 +5,7 @@ Notable changes to this repository, newest first.
 ## Unreleased
 
 - Add the proprietary license notice, contributing guide, security policy and this changelog.
+- ingest: LogBatchAck sent from the log writer after durable persist (IVV-067)
 - rest(modules): expose ModuleInfo.modes; RunDispatcher reads nested config.test_names from Dashboard configs (IVV-005, IVV-031, IVV-026)
 - grpc(HalService): streaming runs dispatch a real snapshot through RunDispatcher (common_config, monitoring, event condition); session id returned for Stop/Pause/Resume; ListModules reports modes (IVV-023, IVV-024, IVV-025)
 - orchestration: RunDispatcher forwards common_config/monitoring/condition from the snapshot to ConfigureRun (IVV-025)

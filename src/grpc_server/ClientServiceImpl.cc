@@ -219,15 +219,37 @@ LogEntry ClientServiceImpl::make_log_entry(const acadia::stream::LogLine& line, 
     return e;
 }
 
-void ClientServiceImpl::handle_log_batch(const acadia::stream::LogBatch& batch, BoundedQueue<LogEntry>& log_queue)
+void ClientServiceImpl::handle_log_batch(const acadia::stream::LogBatch& batch, BoundedQueue<LogEntry>& log_queue,
+                                         std::unordered_map<std::string, int>& log_batch_pending,
+                                         std::mutex& log_ack_mu)
 {
     // BUG-020: enqueue log entries for the dedicated log writer thread instead
     // of doing a synchronous DB insert per line on the gRPC reader thread.
+    // IVV-067: tag each entry with its batch key so the writer can ack after
+    // the whole batch is durably persisted.
+    int enqueued = 0;
     for (const auto& line : batch.lines()) {
         LogEntry e = make_log_entry(line, batch.run_id());
+        e.batch_run_id = batch.run_id();
+        e.batch_seq = batch.batch_seq();
         if (!log_queue.enqueue(std::move(e))) {
             spdlog::warn("client_svc: log queue closed; dropping log line run_id={}", batch.run_id());
+        } else {
+            ++enqueued;
         }
+    }
+    if (enqueued > 0) {
+        std::lock_guard<std::mutex> lk(log_ack_mu);
+        log_batch_pending[batch.run_id() + ":" + std::to_string(batch.batch_seq())] = enqueued;
+    } else {
+        // No lines (empty batch) — ack immediately so the client does not replay.
+        acadia::stream::ServerMessage ack_msg;
+        auto* ack = ack_msg.mutable_log_batch_ack();
+        ack->set_run_id(batch.run_id());
+        ack->set_batch_seq(batch.batch_seq());
+        // Caller handles send; mark pending 0 so reader path can ack.
+        std::lock_guard<std::mutex> lk(log_ack_mu);
+        log_batch_pending[batch.run_id() + ":" + std::to_string(batch.batch_seq())] = 0;
     }
 }
 
@@ -246,6 +268,11 @@ void ClientServiceImpl::handle_log_batch(const acadia::stream::LogBatch& batch, 
 
     BoundedQueue<IngestWork> queue{stream_queue_size_};
     BoundedQueue<LogEntry> log_queue{log_queue_size_}; // BUG-020
+    // IVV-067: LogBatchAck is sent only after every line of the batch is
+    // durably persisted by the log writer (previously acked from the reader
+    // thread before ingest — lines could be lost on crash).
+    std::mutex log_ack_mu;
+    std::unordered_map<std::string, int> log_batch_pending;
     std::thread log_writer_thread{[&] {
         while (true) {
             auto entry = log_queue.dequeue();
@@ -256,6 +283,27 @@ void ClientServiceImpl::handle_log_batch(const acadia::stream::LogBatch& batch, 
             }
             catch (const std::exception& e) {
                 spdlog::warn("client_svc: log writer ingest failed: {}", e.what());
+            }
+            if (entry->batch_run_id.empty() && entry->batch_seq == 0)
+                continue;
+            const std::string lkey = entry->batch_run_id + ":" + std::to_string(entry->batch_seq);
+            bool ack_now = false;
+            {
+                std::lock_guard<std::mutex> lk(log_ack_mu);
+                auto it = log_batch_pending.find(lkey);
+                if (it != log_batch_pending.end() && --it->second <= 0) {
+                    log_batch_pending.erase(it);
+                    ack_now = true;
+                }
+            }
+            if (ack_now) {
+                acadia::stream::ServerMessage ack_msg;
+                auto* ack = ack_msg.mutable_log_batch_ack();
+                ack->set_run_id(entry->batch_run_id);
+                ack->set_batch_seq(entry->batch_seq);
+                if (!(registry_ ? registry_->WriteSafe(stream, ack_msg) : stream->Write(ack_msg))) {
+                    spdlog::warn("client_svc: failed to send LogBatchAck run_id={}", entry->batch_run_id);
+                }
             }
         }
     }};
@@ -462,15 +510,17 @@ void ClientServiceImpl::handle_log_batch(const acadia::stream::LogBatch& batch, 
 
         case acadia::stream::ClientMessage::kLogBatch: {
             const auto& batch = msg.log_batch();
-            handle_log_batch(batch, log_queue);
-
-            // Send LogBatchAck.
-            acadia::stream::ServerMessage ack_msg;
-            auto* ack = ack_msg.mutable_log_batch_ack();
-            ack->set_run_id(batch.run_id());
-            ack->set_batch_seq(batch.batch_seq());
-            if (!(registry_ ? registry_->WriteSafe(stream, ack_msg) : stream->Write(ack_msg))) {
-                spdlog::warn("client_svc: failed to send LogBatchAck run_id={}", batch.run_id());
+            // IVV-067: the log writer thread sends LogBatchAck once every line
+            // of the batch is durably persisted.
+            handle_log_batch(batch, log_queue, log_batch_pending, log_ack_mu);
+            if (batch.lines_size() == 0) {
+                acadia::stream::ServerMessage ack_msg;
+                auto* ack = ack_msg.mutable_log_batch_ack();
+                ack->set_run_id(batch.run_id());
+                ack->set_batch_seq(batch.batch_seq());
+                if (!(registry_ ? registry_->WriteSafe(stream, ack_msg) : stream->Write(ack_msg))) {
+                    spdlog::warn("client_svc: failed to send LogBatchAck run_id={}", batch.run_id());
+                }
             }
             break;
         }
