@@ -5,6 +5,8 @@
 
 #include "services/RunService.h"
 #include "services/ModuleService.h"
+#include "repositories/BoardRepository.h"
+#include "util/Time.h"
 
 #include <google/protobuf/any.pb.h>
 #include <google/protobuf/descriptor.h>
@@ -173,7 +175,25 @@ void RunDispatcher::dispatch_run(const acadia::Run& run)
                                    ? snapshot["target_board"].asString()
                                    : "";
     std::string board;
+    // BUG-114: filter connected boards to those with a fresh StateReport/Hello
+    // (healthy) if the durable boards table has records for them.
     auto connected = registry_.connected();
+    {
+        BoardRepository boards;
+        std::vector<std::string> healthy;
+        for (const auto& c : connected) {
+            auto rec = boards.get(c);
+            if (!rec) { healthy.push_back(c); continue; } // legacy/unknown -> allow
+            if (rec->last_seen_at.empty()) { healthy.push_back(c); continue; }
+            try {
+                auto parsed = util::parse_iso8601(rec->last_seen_at);
+                auto age = std::chrono::duration_cast<std::chrono::seconds>(std::chrono::system_clock::now() - parsed).count();
+                if (age >= 0 && age <= 120) healthy.push_back(c);
+                else spdlog::warn("RunDispatcher: board {} last seen {}s ago — skipping (unhealthy)", c, age);
+            } catch (...) { healthy.push_back(c); }
+        }
+        if (!healthy.empty()) connected = healthy;
+    }
     if (!wanted.empty()) {
         for (const auto& c : connected)
             if (c == wanted) { board = wanted; break; }
