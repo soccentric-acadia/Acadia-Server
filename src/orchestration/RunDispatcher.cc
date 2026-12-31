@@ -93,6 +93,13 @@ void RunDispatcher::loop()
             f.status = "queued";
             f.limit = 10;
             for (const auto& run : run_svc_.list_runs(f)) {
+                {
+                    // BUG-007: do not re-initialise/re-dispatch a run that is
+                    // already in flight (claimed but not yet marked running).
+                    std::lock_guard<std::mutex> lk(pending_mu_);
+                    if (initialised_.count(run.id))
+                        continue;
+                }
                 dispatch_run(run);
             }
         }
@@ -128,6 +135,7 @@ void RunDispatcher::dispatch_run(const acadia::Run& run)
         std::lock_guard<std::mutex> lk(pending_mu_);
         pending_modules_.erase(run.id);
         run_mode_[run.id] = static_cast<int>(emode);
+        initialised_.insert(run.id);
         if (snapshot.isMember("modules") && snapshot["modules"].isArray()) {
             for (const auto& m : snapshot["modules"]) {
                 std::string id = module_id_of(m);
@@ -159,12 +167,18 @@ void RunDispatcher::dispatch_run(const acadia::Run& run)
             std::lock_guard<std::mutex> lk(pending_mu_);
             pending_modules_.erase(run.id);
             run_mode_.erase(run.id);
+            initialised_.erase(run.id);
             return;
         }
     } else if (!connected.empty()) {
         board = connected.front();
     } else {
-        return; // nothing connected yet — retried on the next poll
+        // Nothing connected yet — release the claim so it is retried next poll.
+        std::lock_guard<std::mutex> lk(pending_mu_);
+        pending_modules_.erase(run.id);
+        run_mode_.erase(run.id);
+        initialised_.erase(run.id);
+        return;
     }
 
     std::string first_module;
@@ -212,7 +226,14 @@ void RunDispatcher::dispatch_module(const std::string& run_id, const std::string
 
     if (!registry_.SendControl(board, msg)) {
         spdlog::warn("RunDispatcher: ConfigureRun for run {} board {} not delivered (client gone)", run_id, board);
-        return; // the run stays running; reconnect/reconcile recovers it
+        // BUG-007: put the module back at the front and release the claim so
+        // the next poll retries rather than re-initialising from scratch.
+        std::lock_guard<std::mutex> lk(pending_mu_);
+        pending_modules_[run_id].insert(pending_modules_[run_id].begin(), PendingModule{module_id, test_names});
+        initialised_.erase(run_id);
+        run_board_.erase(run_id);
+        registry_.ReleaseRun(run_id);
+        return;
     }
 
     acadia::stream::ServerMessage start;
@@ -233,12 +254,19 @@ void RunDispatcher::on_run_completed(const std::string& run_id, const std::strin
     {
         std::lock_guard<std::mutex> lk(pending_mu_);
         auto it = pending_modules_.find(run_id);
-        if (it == pending_modules_.end()) return;
+        if (it == pending_modules_.end()) {
+            // BUG-033/040: even without pending modules, clear per-run state.
+            initialised_.erase(run_id);
+            run_board_.erase(run_id);
+            run_mode_.erase(run_id);
+            return;
+        }
         if (status != "completed") {
             // A failed/aborted run stops the remaining modules entirely.
             pending_modules_.erase(it);
             run_board_.erase(run_id);
             run_mode_.erase(run_id);
+            initialised_.erase(run_id);
             registry_.ReleaseRun(run_id);
             return;
         }
@@ -246,6 +274,7 @@ void RunDispatcher::on_run_completed(const std::string& run_id, const std::strin
             pending_modules_.erase(it);
             run_board_.erase(run_id);
             run_mode_.erase(run_id);
+            initialised_.erase(run_id);
             registry_.ReleaseRun(run_id);
             return;
         }

@@ -25,6 +25,7 @@
 #include <string>
 #include <thread>
 #include <unordered_map>
+#include <unordered_set>
 #include <vector>
 
 namespace acadia
@@ -84,6 +85,9 @@ class RunDispatcher
     std::unordered_map<std::string, std::string> run_board_;
     // run_id → execution mode of the in-flight run (for the next module).
     std::unordered_map<std::string, int> run_mode_;
+    // BUG-007: run_ids already initialised (pending state built once). Cleared
+    // on terminal state so a re-used id (rerun creates new id) is not confused.
+    std::unordered_set<std::string> initialised_;
 };
 
 } // namespace acadia::orchestration
