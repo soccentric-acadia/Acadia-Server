@@ -59,6 +59,20 @@ std::string json_audit(const std::string& key, const std::string& value)
 
 std::optional<LoginResult> AuthService::login(const std::string& username, const std::string& password, const std::string& remote_ip)
 {
+    // ── SEC-025: shared DB-backed throttle (multi-instance) ──
+    // Check authoritative DB state first; the in-memory maps below act as a
+    // fast local cache/fallback if the DB is unavailable.
+    if (!remote_ip.empty() && !rate_limit_repo_.allow_login_ip(remote_ip, static_cast<int>(cfg_.login_rate_limit))) {
+        audit_repo_.log("", "auth.login.rate_limited", "ip", remote_ip, json_audit("attempts", "db"));
+        spdlog::warn("auth: login rate limit hit (db) for ip={}", remote_ip);
+        return std::nullopt;
+    }
+    if (rate_limit_repo_.is_locked(username)) {
+        audit_repo_.log("", "auth.login.locked", "user", username, json_audit("ip", remote_ip));
+        spdlog::warn("auth: login while locked out (db) username={}", username);
+        return std::nullopt;
+    }
+
     // ── SRV-008 throttling ──
     {
         std::lock_guard lk(rate_mu_);
@@ -117,6 +131,7 @@ std::optional<LoginResult> AuthService::login(const std::string& username, const
     }
 
     auto fail_count = [&](const char* reason) {
+        rate_limit_repo_.record_failure(username, kLockoutFailures, static_cast<int>(kLockoutDuration.count()));
         std::lock_guard lk(rate_mu_);
         auto it = user_failures_.find(username);
         if (it != user_failures_.end()) {
@@ -145,6 +160,7 @@ std::optional<LoginResult> AuthService::login(const std::string& username, const
         return std::nullopt;
     }
 
+    rate_limit_repo_.clear_failures(username);
     {
         std::lock_guard lk(rate_mu_);
         user_failures_.erase(username); // success clears the failure counter

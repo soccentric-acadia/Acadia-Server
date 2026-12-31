@@ -4,6 +4,7 @@
 #include "repositories/ApiTokenRepository.h"
 #include "repositories/AuditRepository.h"
 #include "repositories/SessionRepository.h"
+#include "repositories/RateLimitRepository.h"
 #include "repositories/UserRepository.h"
 
 #include <chrono>
@@ -109,6 +110,7 @@ class AuthService
     ApiTokenRepository token_repo_;
     AuditRepository audit_repo_;
     SessionRepository session_repo_;
+    RateLimitRepository rate_limit_repo_; // SEC-025: DB-backed shared throttle
     std::string dummy_hash_; // SRV-009: equalizes unknown-user timing
 
     // SRV-008: login throttling state (per-IP window + user lockout).
